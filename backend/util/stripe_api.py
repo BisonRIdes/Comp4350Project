@@ -30,8 +30,14 @@ async def _call[T](request: Callable[[], T]) -> T:
         ) from error
 
 
-async def start_payment(request_id: str, amount_cents: int) -> stripe.PaymentIntent:
-    """Create the payment a rider confirms in the browser for this ride request."""
+async def start_payment(
+    request_id: str, amount_cents: int, driver_account_id: str
+) -> stripe.PaymentIntent:
+    """Create the payment a rider confirms in the browser for this ride request.
+
+    It's a destination charge: once it succeeds, Stripe moves the money to the driver's Stripe
+    account, and pays it out from there to their bank on Stripe's payout schedule.
+    """
     client = _client()
     return await _call(
         lambda: client.v1.payment_intents.create(
@@ -39,9 +45,10 @@ async def start_payment(request_id: str, amount_cents: int) -> stripe.PaymentInt
                 "amount": amount_cents,
                 "currency": CURRENCY,
                 "metadata": {"request_id": request_id},
+                "transfer_data": {"destination": driver_account_id},
             },
             # a double click or a second tab gets the same payment instead of a new one
-            options={"idempotency_key": f"pay-{request_id}-{amount_cents}"},
+            options={"idempotency_key": f"pay-{request_id}-{amount_cents}-{driver_account_id}"},
         )
     )
 
@@ -68,9 +75,14 @@ async def cancel_payment(intent_id: str) -> None:
 async def refund_payment(intent_id: str) -> None:
     """Give the rider back everything they paid."""
     client = _client()
+    params = {"payment_intent": intent_id}
+    # take the money back from the driver it was sent to. Payments made before drivers were paid
+    # out never left our account, so there's nothing to take back.
+    if (await get_payment(intent_id)).transfer_data:
+        params["reverse_transfer"] = True
     await _call(
         lambda: client.v1.refunds.create(
-            params={"payment_intent": intent_id},
+            params=params,
             # refunding twice by accident is impossible: Stripe answers a repeat with the first refund
             options={"idempotency_key": f"refund-{intent_id}"},
         )

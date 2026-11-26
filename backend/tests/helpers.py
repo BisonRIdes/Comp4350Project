@@ -174,8 +174,10 @@ class FakeStripe:
             amount=self.amount,
         )
 
-    async def start_payment(self, request_id: str, amount_cents: int) -> SimpleNamespace:
-        self.calls.append(("start", request_id, amount_cents))
+    async def start_payment(
+        self, request_id: str, amount_cents: int, driver_account_id: str
+    ) -> SimpleNamespace:
+        self.calls.append(("start", request_id, amount_cents, driver_account_id))
         self.amount = amount_cents
         return self.intent(f"pi_{request_id}")
 

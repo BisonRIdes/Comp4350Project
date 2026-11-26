@@ -22,11 +22,16 @@ def client(monkeypatch):
 
 
 async def test_start_payment(client):
-    await stripe_api.start_payment("req-1", 500)
+    await stripe_api.start_payment("req-1", 500, "acct_driver")
 
     client.v1.payment_intents.create.assert_called_once_with(
-        params={"amount": 500, "currency": "cad", "metadata": {"request_id": "req-1"}},
-        options={"idempotency_key": "pay-req-1-500"},
+        params={
+            "amount": 500,
+            "currency": "cad",
+            "metadata": {"request_id": "req-1"},
+            "transfer_data": {"destination": "acct_driver"},
+        },
+        options={"idempotency_key": "pay-req-1-500-acct_driver"},
     )
 
 
@@ -40,17 +45,29 @@ async def test_get_change_and_cancel_a_payment(client):
     client.v1.payment_intents.cancel.assert_called_once_with("pi_1")
 
 
-async def test_refund_payment_can_only_happen_once(client):
+async def test_refund_takes_the_money_back_from_the_driver(client):
+    client.v1.payment_intents.retrieve.return_value.transfer_data = {"destination": "acct_d"}
+
     await stripe_api.refund_payment("pi_1")
 
     client.v1.refunds.create.assert_called_once_with(
-        params={"payment_intent": "pi_1"}, options={"idempotency_key": "refund-pi_1"}
+        params={"payment_intent": "pi_1", "reverse_transfer": True},
+        # refunding twice by accident is impossible
+        options={"idempotency_key": "refund-pi_1"},
     )
+
+
+async def test_refund_of_a_payment_that_never_went_to_a_driver(client):
+    client.v1.payment_intents.retrieve.return_value.transfer_data = None
+
+    await stripe_api.refund_payment("pi_1")
+
+    assert client.v1.refunds.create.call_args.kwargs["params"] == {"payment_intent": "pi_1"}
 
 
 async def test_without_a_secret_key_payments_are_unavailable():
     with pytest.raises(HTTPException) as error:
-        await stripe_api.start_payment("req-1", 500)
+        await stripe_api.start_payment("req-1", 500, "acct_driver")
 
     assert error.value.status_code == 503
 
@@ -59,7 +76,7 @@ async def test_a_stripe_error_is_logged_and_becomes_a_502(client, caplog):
     client.v1.payment_intents.create.side_effect = stripe.APIConnectionError("no network")
 
     with caplog.at_level(logging.ERROR), pytest.raises(HTTPException) as error:
-        await stripe_api.start_payment("req-1", 500)
+        await stripe_api.start_payment("req-1", 500, "acct_driver")
 
     assert error.value.status_code == 502
     assert "no network" in caplog.text
