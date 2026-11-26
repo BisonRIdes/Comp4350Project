@@ -98,3 +98,32 @@ def test_webhook_without_a_secret_is_unavailable():
         stripe_api.read_webhook_event(b"{}", "t=1,v1=abc")
 
     assert error.value.status_code == 503
+
+
+async def test_create_driver_account(client):
+    await stripe_api.create_driver_account("u1", "alice@myumanitoba.ca")
+
+    kwargs = client.v1.accounts.create.call_args.kwargs
+    assert kwargs["params"]["type"] == "express"
+    assert kwargs["params"]["country"] == "CA"
+    assert kwargs["params"]["capabilities"]["transfers"] == {"requested": True}
+    assert kwargs["options"] == {"idempotency_key": "driver-account-u1"}
+
+
+async def test_driver_account_links(client):
+    client.v1.account_links.create.return_value.url = "https://connect.stripe.com/setup/x"
+    client.v1.accounts.login_links.create.return_value.url = "https://connect.stripe.com/express/y"
+
+    onboarding = await stripe_api.onboarding_link("acct_1", "https://app.bisonrides.me/payouts")
+    dashboard = await stripe_api.dashboard_link("acct_1")
+    await stripe_api.get_account("acct_1")
+
+    assert onboarding == "https://connect.stripe.com/setup/x"
+    assert client.v1.account_links.create.call_args.kwargs["params"] == {
+        "account": "acct_1",
+        "type": "account_onboarding",
+        "return_url": "https://app.bisonrides.me/payouts",
+        "refresh_url": "https://app.bisonrides.me/payouts",
+    }
+    assert dashboard == "https://connect.stripe.com/express/y"
+    client.v1.accounts.retrieve.assert_called_once_with("acct_1")

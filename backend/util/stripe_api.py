@@ -77,6 +77,58 @@ async def refund_payment(intent_id: str) -> None:
     )
 
 
+async def create_driver_account(user_id: str, email: str) -> stripe.Account:
+    """Create the Stripe Express account a driver is paid into. Stripe's own onboarding collects
+    their identity and the bank account or debit card their payouts go to."""
+    client = _client()
+    return await _call(
+        lambda: client.v1.accounts.create(
+            params={
+                "type": "express",
+                "country": "CA",
+                "email": email,
+                "business_type": "individual",
+                "capabilities": {
+                    "card_payments": {"requested": True},
+                    "transfers": {"requested": True},
+                },
+                "metadata": {"user_id": user_id},
+            },
+            # a double click still gives the driver one account
+            options={"idempotency_key": f"driver-account-{user_id}"},
+        )
+    )
+
+
+async def get_account(account_id: str) -> stripe.Account:
+    client = _client()
+    return await _call(lambda: client.v1.accounts.retrieve(account_id))
+
+
+async def onboarding_link(account_id: str, return_url: str) -> str:
+    """A one-time link to Stripe's onboarding form, which sends the driver back to return_url."""
+    client = _client()
+    link = await _call(
+        lambda: client.v1.account_links.create(
+            params={
+                "account": account_id,
+                "type": "account_onboarding",
+                "return_url": return_url,
+                # where Stripe sends them if the link expired, to start a fresh one
+                "refresh_url": return_url,
+            }
+        )
+    )
+    return link.url
+
+
+async def dashboard_link(account_id: str) -> str:
+    """A one-time link into the driver's Stripe Express dashboard: balance, payouts, bank details."""
+    client = _client()
+    link = await _call(lambda: client.v1.accounts.login_links.create(account_id))
+    return link.url
+
+
 def read_webhook_event(payload: bytes, signature: str | None) -> stripe.Event | None:
     """Return the event in a webhook call, or None if Stripe didn't send it.
 
