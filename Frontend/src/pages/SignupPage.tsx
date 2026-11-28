@@ -6,7 +6,13 @@ import { icons } from '../components/icons'
 import { ResendVerification } from '../components/ResendVerification'
 import { TextField } from '../components/TextField'
 import { apiFetch, readError } from '../lib/api'
-import { emailUsername, STUDENT_EMAIL_DOMAIN } from '../lib/auth'
+import {
+  emailUsername,
+  minPasswordLength,
+  passwordProblem,
+  STUDENT_EMAIL_DOMAIN,
+  usernameLength,
+} from '../lib/auth'
 import { errorNotice, primaryButton } from '../styles'
 
 type Role = 'rider' | 'driver'
@@ -16,16 +22,6 @@ const roles: { value: Role; title: string; text: string; icon: ReactNode }[] = [
   { value: 'rider', title: 'I need rides', text: 'Find drivers heading to campus.', icon: icons.hand },
   { value: 'driver', title: 'I drive', text: 'Offer seats and split gas costs.', icon: icons.car },
 ]
-
-const minPasswordLength = 8
-// Same rules as the backend (CreateUserRequest in schemas.py).
-const passwordRules: { pattern: RegExp; name: string }[] = [
-  { pattern: /[A-Z]/, name: 'an uppercase letter' },
-  { pattern: /[a-z]/, name: 'a lowercase letter' },
-  { pattern: /[0-9]/, name: 'a number' },
-  { pattern: /[^A-Za-z0-9]/, name: 'a symbol' },
-]
-const usernameLength = { min: 3, max: 36 }
 
 export default function SignupPage() {
   const [selectedRoles, setSelectedRoles] = useState<Role[]>(['rider'])
@@ -53,10 +49,9 @@ export default function SignupPage() {
       nextErrors.username = `Use ${usernameLength.min} to ${usernameLength.max} characters.`
     }
     if (!email) nextErrors.email = 'Enter the part of your student email before the @.'
-    const missing = passwordRules.filter((rule) => !rule.pattern.test(password)).map((rule) => rule.name)
-    if (password.length < minPasswordLength) nextErrors.password = `Use at least ${minPasswordLength} characters.`
-    else if (missing.length > 0) nextErrors.password = `Add ${missing.join(', ')}.`
-    setErrors(nextErrors)
+       const passwordError = passwordProblem(password)
+    if (passwordError) nextErrors.password = passwordError
+       setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
     const fullEmail = `${email}${STUDENT_EMAIL_DOMAIN}`
