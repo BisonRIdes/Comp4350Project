@@ -956,7 +956,7 @@ components:
     CreateRideRequest:
       type: object
       description: The driver is whoever is logged in.
-      required: [origin_point, departure_time]
+      required: [origin_point, departure_time, price_cents]
       properties:
         origin_point: { $ref: "#/components/schemas/GeoJSONPoint" }
         departure_time: { type: string, format: date-time }
@@ -968,6 +968,7 @@ components:
 
     UpdateRideRequest:
       type: object
+      description: Leave a field out to keep it. null is rejected with 422.
       minProperties: 1
       properties:
         origin_point: { $ref: "#/components/schemas/GeoJSONPoint" }

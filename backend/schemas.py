@@ -66,7 +66,7 @@ class CreateRideBody(BaseModel):
     departure_time: datetime
     seats: int = Field(default=1, ge=1)
     # price per seat in cents, e.g. 500 for $5.00
-    price_cents: int | None = Field(default=None, ge=MIN_PRICE_CENTS)
+    price_cents: int = Field(ge=MIN_PRICE_CENTS)
 
 
 class UpdateRideBody(BaseModel):
@@ -76,6 +76,14 @@ class UpdateRideBody(BaseModel):
     departure_time: datetime | None = None
     seats: int | None = Field(default=None, ge=0)
     price_cents: int | None = Field(default=None, ge=MIN_PRICE_CENTS)
+
+    # None only means "not sent". An explicit null would wipe the price or break a required column
+    @field_validator("*")
+    @classmethod
+    def must_not_be_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Can't be null. Leave the field out to keep it the same")
+        return value
 
 
 class RideRequestOut(BaseModel):

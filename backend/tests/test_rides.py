@@ -136,7 +136,7 @@ async def test_create_ride():
 
     response = client.post(
         "/rides",
-        json={"origin_point": POINT, "departure_time": TIME, "seats": 3},
+        json={"origin_point": POINT, "departure_time": TIME, "seats": 3, "price_cents": 500},
         headers=auth(driver_id),
     )
 
@@ -158,7 +158,7 @@ async def test_create_ride_defaults_to_one_seat():
 
     response = client.post(
         "/rides",
-        json={"origin_point": POINT, "departure_time": TIME},
+        json={"origin_point": POINT, "departure_time": TIME, "price_cents": 500},
         headers=auth(driver_id),
     )
 
@@ -179,17 +179,17 @@ async def test_create_ride_saves_the_price_per_seat():
     assert response.json()["price_cents"] == 500
 
 
-async def test_create_ride_without_a_price():
+@pytest.mark.parametrize("price", [{}, {"price_cents": None}])
+async def test_create_ride_needs_a_price(price):
     driver_id = await make_user("driver", True)
 
     response = client.post(
         "/rides",
-        json={"origin_point": POINT, "departure_time": TIME},
+        json={"origin_point": POINT, "departure_time": TIME, **price},
         headers=auth(driver_id),
     )
 
-    assert response.status_code == 201
-    assert response.json()["price_cents"] is None
+    assert response.status_code == 422
 
 
 async def test_create_ride_price_below_stripes_minimum():
@@ -210,7 +210,12 @@ async def test_create_ride_ignores_driver_id_in_body():
 
     response = client.post(
         "/rides",
-        json={"driver_id": other_driver_id, "origin_point": POINT, "departure_time": TIME},
+        json={
+            "driver_id": other_driver_id,
+            "origin_point": POINT,
+            "departure_time": TIME,
+            "price_cents": 500,
+        },
         headers=auth(driver_id),
     )
 
@@ -223,7 +228,7 @@ async def test_create_ride_not_a_driver():
 
     response = client.post(
         "/rides",
-        json={"origin_point": POINT, "departure_time": TIME},
+        json={"origin_point": POINT, "departure_time": TIME, "price_cents": 500},
         headers=auth(rider_id),
     )
 
@@ -231,7 +236,9 @@ async def test_create_ride_not_a_driver():
 
 
 async def test_create_ride_not_logged_in():
-    response = client.post("/rides", json={"origin_point": POINT, "departure_time": TIME})
+    response = client.post(
+        "/rides", json={"origin_point": POINT, "departure_time": TIME, "price_cents": 500}
+    )
 
     assert response.status_code == 401
 
@@ -241,7 +248,7 @@ async def test_create_ride_invalid_body():
 
     response = client.post(
         "/rides",
-        json={"origin_point": POINT, "departure_time": TIME, "seats": 0},
+        json={"origin_point": POINT, "departure_time": TIME, "seats": 0, "price_cents": 500},
         headers=auth(driver_id),
     )
 
@@ -299,6 +306,16 @@ async def test_edit_ride_price():
 
     assert response.status_code == 200
     assert response.json()["price_cents"] == 650
+
+
+@pytest.mark.parametrize("field", ["origin_point", "departure_time", "seats", "price_cents"])
+async def test_edit_ride_rejects_null(field):
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id, price_cents=500)
+
+    response = client.patch(f"/rides/{ride_id}", json={field: None}, headers=auth(driver_id))
+
+    assert response.status_code == 422
 
 
 async def test_edit_ride_not_found():
