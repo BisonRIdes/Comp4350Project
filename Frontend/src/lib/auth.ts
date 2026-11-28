@@ -2,6 +2,7 @@
 export type CurrentUser = { id: string; username: string; email: string; is_driver: boolean }
 
 export const STUDENT_EMAIL_DOMAIN = '@myumanitoba.ca'
+
 export const usernameLength = { min: 3, max: 36 }
 export const minPasswordLength = 8
 // Same rules as the backend (check_strong_password in schemas.py).

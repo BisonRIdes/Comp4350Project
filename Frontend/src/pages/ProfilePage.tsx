@@ -29,6 +29,7 @@ export default function ProfilePage() {
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+
   function signOut() {
     logout()
     navigate('/login')
@@ -104,9 +105,8 @@ export default function ProfilePage() {
         <h1 className={`text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.05] ${headingClass}`}>
           Your <em className="text-subtle">profile.</em>
         </h1>
-        <p className="mt-3 text-lg text-subtle">Update your username, whether you drive, or your password.Update your username, whether you drive, or your password.</p>
+        <p className="mt-3 text-lg text-subtle">Update your username, whether you drive, or your password.</p>
 
-        <dl className="mt-10 divide-y divide-black/5 rounded-3xl bg-mist px-6">
         <form onSubmit={handleSubmit} noValidate className="mt-10 space-y-8">
           <section className="space-y-5 rounded-3xl p-6 ring-1 ring-black/10">
             <h2 className="text-lg font-semibold">Account</h2>
@@ -195,7 +195,6 @@ export default function ProfilePage() {
             )}
           </div>
         </form>
-        </dl>
 
         <button type="button" onClick={signOut} className={`${secondaryButton} mt-8`}>
           Sign out

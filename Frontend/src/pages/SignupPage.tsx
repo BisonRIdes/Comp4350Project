@@ -49,9 +49,9 @@ export default function SignupPage() {
       nextErrors.username = `Use ${usernameLength.min} to ${usernameLength.max} characters.`
     }
     if (!email) nextErrors.email = 'Enter the part of your student email before the @.'
-       const passwordError = passwordProblem(password)
+    const passwordError = passwordProblem(password)
     if (passwordError) nextErrors.password = passwordError
-       setErrors(nextErrors)
+    setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
     const fullEmail = `${email}${STUDENT_EMAIL_DOMAIN}`
