@@ -41,6 +41,7 @@ export default function PostRidePage() {
     else if (new Date(departure) <= new Date()) nextErrors.departure = 'Pick a time in the future.'
     const priceValue = Number(price)
     if (!price || Number.isNaN(priceValue) || priceValue <= 0) nextErrors.price = 'Enter a price per seat.'
+    else if (!/^\d*\.?\d{0,2}$/.test(price)) nextErrors.price = 'Please enter a price with up to two decimal places (for example, $5.25).'
     // Stripe's smallest card payment in Canadian dollars.
     else if (priceValue < 0.5) nextErrors.price = 'Riders pay by card, so a seat has to cost at least $0.50.'
     setErrors(nextErrors)
@@ -156,14 +157,19 @@ export default function PostRidePage() {
                 name="price"
                 inputMode="decimal"
                 min="0.50"
-                step="0.25"
+                step="0.01"
                 placeholder="5.00"
                 value={price}
                 onChange={(event) => {
-                  setPrice(event.target.value)
-                  clearError('price')
+                  const value = event.target.value
+                  if (/^\d*\.?\d{0,2}$/.test(value)) {
+                    setPrice(value)
+                    clearError('price')
+                  } else if (/^\d+\.\d{3,}$/.test(value)) {
+                    setErrors((current) => ({ ...current, price: 'Please enter a price with up to two decimal places (for example, $5.25).' }))
+                  }
                 }}
-                hint="What each rider pays you. Think of it as their share of gas."
+                hint="What each rider pays you. Think of it as their share of gas. Use up to two decimal places."
                 error={errors.price}
               />
               {Number(price) > 0 && !errors.price && (
