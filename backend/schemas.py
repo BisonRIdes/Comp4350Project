@@ -243,6 +243,8 @@ class Chat(BaseModel):
     type: str
     participant_ids: list[str]
     participants: list[ChatParticipant]
+    origin_point: GeoJSONPoint | None = None
+    departure_time: datetime | None = None
 
 
 class SendMessageRequest(BaseModel):
