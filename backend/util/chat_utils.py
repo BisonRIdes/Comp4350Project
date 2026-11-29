@@ -58,7 +58,9 @@ async def participant_names(db: AsyncSession, member_ids: set[str]) -> dict[str,
     return dict(rows.all())
 
 
-def chat_out(chat: ChatRecord, member_ids: list[str], names: dict[str, str]) -> ChatType:
+def chat_out(
+    chat: ChatRecord, ride: Ride, member_ids: list[str], names: dict[str, str]
+) -> ChatType:
     return ChatType(
         id=chat.id,
         ride_id=chat.ride_id,
@@ -67,6 +69,8 @@ def chat_out(chat: ChatRecord, member_ids: list[str], names: dict[str, str]) -> 
         participants=[
             ChatParticipant(id=member_id, username=names[member_id]) for member_id in member_ids
         ],
+        origin_point=ride.origin_point,
+        departure_time=ride.departure_time,
     )
 
 

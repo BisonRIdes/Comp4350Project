@@ -146,6 +146,9 @@ async def test_each_rider_gets_a_separate_personal_chat_with_driver():
         rider_chat["id"],
         other_rider_chat["id"],
     }
+    ride = client.get(f"/rides/{ride_id}", headers=auth(driver_id)).json()
+    assert all(chat["origin_point"] == ride["origin_point"] for chat in driver_chats)
+    assert all(chat["departure_time"] == ride["departure_time"] for chat in driver_chats)
 
 
 @pytest.mark.parametrize("kind", ["personal", "group"])
