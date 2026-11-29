@@ -333,7 +333,7 @@ async def test_edit_ride_time_emails_accepted_riders(change_emails, caplog):
     assert response.status_code == 200
     # the starting point was sent but didn't change, and only accepted riders are told
     change_emails.assert_awaited_once_with("accepted@myumanitoba.ca", "driver", "departure time")
-    assert f"Ride {ride_id} edited by its driver {driver_id}: departure_time, origin_point" in (
+    assert f"Ride {ride_id} edited by its driver {driver_id}: origin_point, departure_time" in (
         caplog.text
     )
 

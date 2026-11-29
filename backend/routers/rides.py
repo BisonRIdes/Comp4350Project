@@ -122,7 +122,10 @@ async def edit_ride(
 
     await db.commit()
     await db.refresh(ride)
-    logger.info("Ride %s edited by its driver %s: %s", ride_id, user.id, ", ".join(sorted(changes)))
+    # log only values that can't come from the request: ids from the database and the editable
+    # field names from the schema, so a crafted request can't add fake lines to the log
+    edited = [field for field in UpdateRideBody.model_fields if field in changes]
+    logger.info("Ride %s edited by its driver %s: %s", ride.id, user.id, ", ".join(edited))
 
     changed = [
         label
@@ -178,9 +181,12 @@ async def delete_ride(
     await db.execute(delete(RideDetour).where(RideDetour.ride_id == ride_id))
     await db.execute(delete(RideRegistration).where(RideRegistration.ride_id == ride_id))
     await db.execute(delete(RideRequest).where(RideRequest.ride_id == ride_id))
+    cancelled_id = ride.id  # the id from the database, not the URL, for the log
     await db.delete(ride)
     await db.commit()
-    logger.info("Ride %s cancelled by its driver %s (%d requests)", ride_id, user.id, len(requests))
+    logger.info(
+        "Ride %s cancelled by its driver %s (%d requests)", cancelled_id, user.id, len(requests)
+    )
 
     for _, email, payment in requests:
         paid = payment is not None and payment.status == "paid"
