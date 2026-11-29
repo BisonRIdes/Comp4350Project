@@ -4,6 +4,8 @@ import { DashboardNavbar } from '../components/DashboardNavbar'
 import { ApiError } from '../lib/api'
 import { getUser } from '../lib/auth'
 import { createPersonalChat, fetchChats, fetchMessages, sendMessage, type Chat, type ChatMessage } from '../lib/chats'
+import { DESTINATION, formatDeparture } from '../lib/rides'
+import { reversePlace } from '../lib/places'
 import { errorNotice, headingClass, inputClass, primaryButton } from '../styles'
 
 const refreshInterval = 1_000
@@ -229,11 +231,25 @@ export default function MessagesPage() {
   const user = getUser()
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<{ chatId: string | undefined; attempt: number; chats: Chat[]; error: string } | null>(null)
+  const [rideOrigins, setRideOrigins] = useState<Record<string, string | null>>({})
 
   useEffect(() => {
     let active = true
     fetchChats().then((items) => {
-      if (active) setResult({ chatId, attempt, chats: items, error: '' })
+      if (!active) return
+      setResult({ chatId, attempt, chats: items, error: '' })
+      const rides = new Map(items.map((chat) => [chat.ride_id, chat.origin_point?.coordinates]))
+      for (const [rideId, coordinates] of rides) {
+        if (!coordinates) {
+          setRideOrigins((current) => ({ ...current, [rideId]: null }))
+          continue
+        }
+        void reversePlace(coordinates).then((place) => {
+          if (active) setRideOrigins((current) => ({ ...current, [rideId]: place?.label ?? null }))
+        }).catch(() => {
+          if (active) setRideOrigins((current) => ({ ...current, [rideId]: null }))
+        })
+      }
     }).catch((error_: unknown) => {
       if (active) setResult({ chatId, attempt, chats: [], error: messageError(error_) })
     })
@@ -277,7 +293,12 @@ export default function MessagesPage() {
                       <Link to={`/messages/${encodeURIComponent(chat.id)}`} aria-current={chat.id === chatId ? 'page' : undefined}
                         className={`block rounded-2xl p-4 ring-1 ring-black/10 hover:bg-mist ${chat.id === chatId ? 'bg-mist' : ''}`}>
                         <span className="block font-medium">{chat.type === 'group' ? 'Ride group' : 'Personal chat'}</span>
-                        <span className="block break-all text-sm text-subtle">Ride</span>
+                        <span className="block break-all text-sm text-subtle">
+                          {rideOrigins[chat.ride_id] === undefined
+                            ? 'Loading ride…'
+                            : `${rideOrigins[chat.ride_id] ?? 'Pickup location unavailable'} → ${DESTINATION}`}
+                          {chat.departure_time && ` · ${formatDeparture(chat.departure_time)}`}
+                        </span>
                         {chat.type === 'personal' && (
                           <span className="block break-all text-sm text-subtle">
                             {chat.participants.find((participant) => participant.id !== user?.id)?.username ?? 'Unknown participant'}
