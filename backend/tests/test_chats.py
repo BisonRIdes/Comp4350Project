@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import SessionLocal
 from models import ChatRecord, MessageRecord, RideRegistration, User
+from routers import chats as chats_router
 from tests.helpers import (
     auth,
     client,
@@ -102,6 +103,20 @@ async def test_registered_rider_can_create_private_chat_with_driver():
 
     assert other_rider_chats.status_code == 200
     assert all(item["id"] != chat["id"] for item in other_rider_chats.json())
+
+
+async def test_driver_must_specify_rider_when_creating_personal_chat():
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id)
+
+    response = client.post(
+        f"/rides/{ride_id}/chats/personal",
+        json={},
+        headers=auth(driver_id),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Driver must specify a rider_id"
 
 
 async def test_each_rider_gets_a_separate_personal_chat_with_driver():
@@ -445,6 +460,24 @@ async def test_send_chat_message_rejects_excess_message_limit():
     )
 
     assert response.status_code == 422
+
+
+async def test_send_chat_message_rejects_content_over_handler_limit(monkeypatch):
+    driver_id = await make_user("driver", True)
+    rider_id = await make_user("rider")
+    ride_id = await make_ride(driver_id)
+    await make_registration(ride_id, rider_id)
+    chat = client.post(f"/rides/{ride_id}/chats/group", headers=auth(driver_id)).json()
+    monkeypatch.setattr(chats_router, "MESSAGE_LENGTH", 5)
+
+    response = client.post(
+        f"/chats/{chat['id']}/messages",
+        json={"content": "123456"},
+        headers=auth(rider_id),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Message is too long"
 
 
 async def test_nonparticipant_cannot_send_or_list_chat_messages():
