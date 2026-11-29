@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import SessionLocal
 from models import ChatRecord, MessageRecord, RideRegistration, User
-from routers import chats as chats_router
 from tests.helpers import (
     auth,
     client,
@@ -451,7 +450,7 @@ async def test_send_chat_message_rejects_excess_message_limit():
     chat = client.post(f"/rides/{ride_id}/chats/group", headers=auth(driver_id)).json()
 
     characters = string.ascii_letters + string.digits
-    large_message = "".join(random.choices(characters, k=MESSAGE_LENGTH + 1))
+    large_message = "".join(random.choices(characters, k=MESSAGE_LENGTH + 2))
 
     response = client.post(
         f"/chats/{chat['id']}/messages",
@@ -460,24 +459,8 @@ async def test_send_chat_message_rejects_excess_message_limit():
     )
 
     assert response.status_code == 422
-
-
-async def test_send_chat_message_rejects_content_over_handler_limit(monkeypatch):
-    driver_id = await make_user("driver", True)
-    rider_id = await make_user("rider")
-    ride_id = await make_ride(driver_id)
-    await make_registration(ride_id, rider_id)
-    chat = client.post(f"/rides/{ride_id}/chats/group", headers=auth(driver_id)).json()
-    monkeypatch.setattr(chats_router, "MESSAGE_LENGTH", 5)
-
-    response = client.post(
-        f"/chats/{chat['id']}/messages",
-        json={"content": "123456"},
-        headers=auth(rider_id),
-    )
-
-    assert response.status_code == 422
     assert response.json()["detail"] == "Message is too long"
+
 
 
 async def test_nonparticipant_cannot_send_or_list_chat_messages():

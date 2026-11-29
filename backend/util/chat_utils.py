@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import HTTPException, Response
-from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,18 +14,11 @@ from schemas import (
     ChatMessage,
     ChatParticipant,
     CreatePersonalChatRequest,
-    SendMessageRequest,
 )
-from util.constants import MESSAGE_LENGTH
 
 
 class PersonalChatBody(CreatePersonalChatRequest):
     rider_id: str | None = None
-
-
-class MessageBody(SendMessageRequest):
-    content: str = Field(min_length=1, max_length=MESSAGE_LENGTH)
-
 
 class ChatType(Chat):
     type: Literal["personal", "group"]

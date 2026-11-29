@@ -796,7 +796,12 @@ components:
       type: object
       required: [content]
       properties:
-        content: { type: string, minLength: 1, maxLength: 512, example: "I'll be there in 5 minutes." }
+        content:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: A non-empty message; messages over 512 characters are rejected with HTTP 422.
+          example: "I'll be there in 5 minutes."
 
     ChatMessage:
       type: object

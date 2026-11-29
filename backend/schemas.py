@@ -248,7 +248,7 @@ class Chat(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=MESSAGE_LENGTH)
+    content: str = Field(min_length=1, json_schema_extra={"maxLength": MESSAGE_LENGTH})
 
 
 class ChatMessage(BaseModel):
