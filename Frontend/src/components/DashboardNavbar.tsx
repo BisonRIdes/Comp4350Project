@@ -115,6 +115,14 @@ export function DashboardNavbar() {
                 >
                   Request history
                 </Link>
+                <Link
+                  to="/ratings"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="block rounded-xl px-3 py-2 text-ink transition-colors duration-300 hover:bg-mist"
+                >
+                  Rate your rides
+                </Link>
                 <button
                   type="button"
                   role="menuitem"

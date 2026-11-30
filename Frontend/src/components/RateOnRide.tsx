@@ -81,18 +81,21 @@ function PersonRow({
 // Everyone the user can rate on one ride: a rider sees the driver, the driver sees each rider.
 // Only one form is open at a time. Pages show this only to people on the ride.
 // className places the section on the page, e.g. its top margin.
+// onSaved lets the page react to a save too, e.g. take that person off a list of reminders.
 export function RateOnRide({
   rideId,
   title,
   description,
   emptyMessage,
   className = '',
+  onSaved,
 }: {
   rideId: string
   title?: string
   description?: string
   emptyMessage: string
   className?: string
+  onSaved?: (rating: Rating) => void
 }) {
   const { people, loading, error, replaceRating } = usePeopleToRate(rideId)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -125,6 +128,7 @@ export function RateOnRide({
             onSaved={(rating) => {
               replaceRating(rating)
               setOpenId(null)
+              onSaved?.(rating)
             }}
           />
         ))}
