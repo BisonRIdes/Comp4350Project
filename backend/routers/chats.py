@@ -6,11 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import ChatRecord, MessageRecord, Ride, RideRegistration
-from schemas import ChatMessage, MessagePage
+from schemas import ChatMessage, MessagePage, SendMessageRequest
 from util.auth import CurrentUser, get_current_user
 from util.chat_utils import (
     ChatType,
-    MessageBody,
     PersonalChatBody,
     accessible_chat,
     chat_out,
@@ -140,7 +139,7 @@ async def list_chat_messages(
     operation_id="sendChatMessage",
 )
 async def send_chat_message(
-    chat_id: str, body: MessageBody, user: CurrentUser, db: Db
+    chat_id: str, body: SendMessageRequest, user: CurrentUser, db: Db
 ) -> ChatMessage:
     chat = await accessible_chat(db, chat_id, user.id)
     if len(body.content) > MESSAGE_LENGTH:

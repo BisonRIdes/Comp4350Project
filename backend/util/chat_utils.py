@@ -20,6 +20,7 @@ from schemas import (
 class PersonalChatBody(CreatePersonalChatRequest):
     rider_id: str | None = None
 
+
 class ChatType(Chat):
     type: Literal["personal", "group"]
 
