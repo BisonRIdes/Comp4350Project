@@ -353,6 +353,145 @@ async def test_my_ratings_for_ride_not_logged_in():
     assert response.status_code == 401
 
 
+# people to rate on a ride
+
+
+def people_to_rate(ride_id: str, user_id: str):
+    return client.get(f"/rides/{ride_id}/ratings/people", headers=auth(user_id))
+
+
+async def test_people_driver_sees_each_rider_by_name():
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id, departure_time=NEXT_WEEK)
+    zoe_id = await make_user("zoe")
+    amy_id = await make_user("amy")
+    await make_registration(ride_id, zoe_id)
+    await make_registration(ride_id, amy_id)
+
+    response = people_to_rate(ride_id, driver_id)
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {"user_id": amy_id, "username": "amy", "role": "rider", "my_rating": None},
+        {"user_id": zoe_id, "username": "zoe", "role": "rider", "my_rating": None},
+    ]
+
+
+async def test_people_rider_sees_only_the_driver():
+    driver_id, rider_id, ride_id = await ride_with_rider()
+    # riders don't learn the other riders' names through this
+    await make_registration(ride_id, await make_user("other_rider"))
+
+    response = people_to_rate(ride_id, rider_id)
+
+    assert response.status_code == 200
+    assert [(p["user_id"], p["role"]) for p in response.json()] == [(driver_id, "driver")]
+
+
+async def test_people_shows_my_rating_after_saving():
+    driver_id, rider_id, ride_id = await ride_with_rider()
+    rate(ride_id, driver_id, rider_id, stars=2, comment="Late")
+
+    response = people_to_rate(ride_id, driver_id)
+
+    my_rating = response.json()[0]["my_rating"]
+    assert my_rating["stars"] == 2
+    assert my_rating["comment"] == "Late"
+    assert my_rating["rater_id"] == driver_id
+
+
+async def test_people_never_shows_other_peoples_ratings():
+    driver_id, rider_id, ride_id = await ride_with_rider()
+    other_rider_id = await make_user("other_rider")
+    await make_registration(ride_id, other_rider_id)
+    # both riders rate the driver; only the asking rider's own rating may come back
+    rate(ride_id, rider_id, driver_id, stars=5)
+    rate(ride_id, other_rider_id, driver_id, stars=1)
+
+    as_rider = people_to_rate(ride_id, rider_id).json()
+    as_driver = people_to_rate(ride_id, driver_id).json()
+
+    assert [p["my_rating"]["stars"] for p in as_rider] == [5]
+    assert all(p["my_rating"] is None for p in as_driver)
+
+
+async def test_people_only_shares_id_name_role_and_my_rating():
+    _, rider_id, ride_id = await ride_with_rider()
+
+    response = people_to_rate(ride_id, rider_id)
+
+    assert set(response.json()[0]) == {"user_id", "username", "role", "my_rating"}
+
+
+async def test_people_driver_without_riders_gets_empty_list():
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id, departure_time=NEXT_WEEK)
+
+    response = people_to_rate(ride_id, driver_id)
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+async def test_people_refused_when_not_on_ride():
+    _, _, ride_id = await ride_with_rider()
+    outsider_id = await make_user("outsider")
+
+    response = people_to_rate(ride_id, outsider_id)
+
+    assert response.status_code == 403
+    assert "user_id" not in response.text
+
+
+async def test_people_refused_for_driver_of_another_ride():
+    _, _, ride_id = await ride_with_rider()
+    other_driver_id = await make_user("other_driver", True)
+    await make_ride(other_driver_id)
+
+    response = people_to_rate(ride_id, other_driver_id)
+
+    assert response.status_code == 403
+
+
+async def test_people_refused_for_pending_or_declined_rider():
+    _, _, ride_id = await ride_with_rider()
+    pending_id = await make_user("pending")
+    declined_id = await make_user("declined")
+    await make_request(ride_id, pending_id)
+    await make_request(ride_id, declined_id, status="declined")
+
+    assert people_to_rate(ride_id, pending_id).status_code == 403
+    assert people_to_rate(ride_id, declined_id).status_code == 403
+
+
+async def test_people_refused_for_cancelled_rider():
+    driver_id = await make_user("driver", True)
+    rider_id = await make_user("rider")
+    ride_id = await make_ride(driver_id)
+    # they rated the driver, then cancelled, which removed their registration
+    await make_rating(ride_id, rider_id, driver_id, "driver", 3)
+
+    response = people_to_rate(ride_id, rider_id)
+
+    assert response.status_code == 403
+
+
+async def test_people_ride_not_found():
+    _, rider_id, _ = await ride_with_rider()
+
+    response = people_to_rate("nope", rider_id)
+
+    assert response.status_code == 404
+
+
+async def test_people_not_logged_in():
+    _, _, ride_id = await ride_with_rider()
+
+    response = client.get(f"/rides/{ride_id}/ratings/people")
+
+    assert response.status_code == 401
+
+
 # pending ratings (reminders for rides that have left)
 
 
