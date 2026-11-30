@@ -20,6 +20,8 @@ export type RideOut = {
   destination_point?: { type: string; coordinates: [number, number] }
   destination_label?: string
   price_cents?: number | null // null for rides posted before prices were saved
+  driver_rating?: number | null // the driver's average stars from riders, null until someone rates them
+  driver_rating_count?: number
 }
 
 const departureFormat = new Intl.DateTimeFormat('en-CA', {
@@ -48,6 +50,8 @@ export function toRide(raw: RideOut): Ride {
     departure: raw.departure_time,
     price: raw.price_cents == null ? undefined : raw.price_cents / 100,
     seatsLeft: raw.seats_left,
+    rating: raw.driver_rating,
+    ratingCount: raw.driver_rating_count,
   }
 }
 
