@@ -756,6 +756,37 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /rides/{ride_id}/ratings/people:
+    parameters:
+      - $ref: "#/components/parameters/RideId"
+    get:
+      tags: [Ratings]
+      operationId: listPeopleToRate
+      summary: Everyone the logged-in user can rate on this ride
+      description: |
+        The driver gets each accepted rider, and an accepted rider gets the driver (never the
+        other riders), sorted by username. Uses the same rule as saving a rating, so everyone
+        listed can be rated. Each person comes with the logged-in user's own rating of them on
+        this ride, or null; other people's ratings are never included. Works before, during and
+        after the trip. A driver with no accepted riders gets an empty list.
+      responses:
+        "200":
+          description: People the user can rate
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RateablePerson" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: |
+            The logged-in user isn't on this ride (not its driver or an accepted rider, e.g. a
+            pending, declined or cancelled rider)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /ratings/pending:
     get:
       tags: [Ratings]
@@ -1177,6 +1208,22 @@ components:
         comment: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time, description: When the stars or comment last changed }
+
+    RateablePerson:
+      type: object
+      description: |
+        Someone the logged-in user can rate on a ride. Only their id, username and role, never
+        their email or other people's ratings of them.
+      required: [user_id, username, role, my_rating]
+      properties:
+        user_id: { type: string, format: uuid }
+        username: { type: string }
+        role: { $ref: "#/components/schemas/RatingRole" }
+        my_rating:
+          oneOf:
+            - $ref: "#/components/schemas/Rating"
+            - type: "null"
+          description: The logged-in user's own rating of this person on this ride, or null if not rated yet
 
     PendingRating:
       type: object
