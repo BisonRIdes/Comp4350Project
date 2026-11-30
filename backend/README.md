@@ -68,6 +68,22 @@ The API is available at `http://127.0.0.1:8000`. Check `http://127.0.0.1:8000/te
 
 The container listens on the port in the `PORT` environment variable (default `8000`). Render sets `PORT` automatically. The app also needs the database variables below, which `--env-file .env` passes in (`.env` is not copied into the image).
 
+### Docker Hub
+CI publishes the image to Docker Hub as `<DOCKERHUB_USERNAME>/bisonrides-api` (the `publish-image` job in `.github/workflows/ci.yml`). It only runs for pushes to `dev` and `main`, after the `backend`, `security` and `docker` checks pass, so only merged, tested code is published. Tags:
+
+| Tag | Points to |
+|---|---|
+| `dev` | The latest commit merged into `dev` |
+| `latest` | The latest commit merged into `main` |
+| a commit SHA, e.g. `1b6e421...` | That exact commit, kept forever |
+
+To run a published image instead of building one:
+```bash
+docker run --rm -p 8000:8000 --env-file .env <DOCKERHUB_USERNAME>/bisonrides-api:dev
+```
+
+The job needs a repository **variable** `DOCKERHUB_USERNAME` and a repository **secret** `DOCKERHUB_TOKEN` (a Docker Hub personal access token with Read & Write access), both under GitHub → Settings → Secrets and variables → Actions. The image contains no secrets: `.env` files aren't copied in, and every setting comes from environment variables when it runs.
+
 ## Deployment
 The backend runs on Render at https://bisonrides-api.onrender.com. Every push to `dev` deploys automatically once the `backend`, `security` and `docker` CI checks pass (the `deploy-backend` job in `.github/workflows/ci.yml`). Deploy logs are in the Render dashboard.
 
