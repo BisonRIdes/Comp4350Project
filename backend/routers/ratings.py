@@ -10,6 +10,7 @@ from database import get_db
 from models import Rating, Ride, User
 from schemas import (
     PendingRatingOut,
+    RateablePersonOut,
     RatingComment,
     RatingOut,
     SaveRatingBody,
@@ -17,7 +18,13 @@ from schemas import (
 )
 from util.auth import CurrentUser, get_current_user
 from util.constants import RECENT_RATING_COMMENTS
-from util.ratings import find_rating, pending_ratings, rateable_people, user_stats
+from util.ratings import (
+    find_rating,
+    pending_ratings,
+    people_to_rate,
+    rateable_people,
+    user_stats,
+)
 
 # every ratings route needs a logged-in student
 router = APIRouter(tags=["ratings"], dependencies=[Depends(get_current_user)])
@@ -93,6 +100,19 @@ async def list_my_ratings_for_ride(
         select(Rating).where(Rating.ride_id == ride_id, Rating.rater_id == user.id)
     )
     return result.all()
+
+
+# everyone the logged-in user can rate on this ride (the driver sees their riders, a rider sees
+# the driver), with their own rating of each so far
+@router.get("/rides/{ride_id}/ratings/people", response_model=list[RateablePersonOut])
+async def list_people_to_rate(
+    ride_id: str, user: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)]
+) -> list[RateablePersonOut]:
+    ride = await get_ride_or_404(ride_id, db)
+    people = await people_to_rate(ride, user.id, db)
+    if people is None:
+        raise HTTPException(status_code=403, detail="You aren't on this ride")
+    return people
 
 
 # reminders: everyone on rides that have left that the logged-in user hasn't rated yet

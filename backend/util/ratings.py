@@ -10,7 +10,7 @@ from sqlalchemy import Select, Subquery, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Rating, Ride, RideRegistration, User
-from schemas import PendingRatingOut, RatingRole, RatingStats
+from schemas import PendingRatingOut, RateablePersonOut, RatingOut, RatingRole, RatingStats
 
 
 def to_stats(average: Decimal | float | None, count: int) -> RatingStats:
@@ -71,6 +71,38 @@ async def rateable_people(
     if user_id in riders:
         return {ride.driver_id: "driver"}
     return None
+
+
+async def people_to_rate(
+    ride: Ride, user_id: str, db: AsyncSession
+) -> list[RateablePersonOut] | None:
+    """Everyone this user may rate on this ride, by username, with their own rating of each.
+
+    Uses the same rule as saving a rating (`rateable_people`), so the list never shows anyone the
+    user couldn't rate. Only the user's own ratings are included. Returns None if the user isn't
+    on the ride.
+    """
+    rateable = await rateable_people(ride, user_id, db)
+    if rateable is None:
+        return None
+
+    people = await db.scalars(
+        select(User).where(User.id.in_(list(rateable))).order_by(User.username)
+    )
+    given = await db.scalars(
+        select(Rating).where(Rating.ride_id == ride.id, Rating.rater_id == user_id)
+    )
+    my_ratings = {rating.ratee_id: RatingOut.model_validate(rating) for rating in given}
+
+    return [
+        RateablePersonOut(
+            user_id=person.id,
+            username=person.username,
+            role=rateable[person.id],
+            my_rating=my_ratings.get(person.id),
+        )
+        for person in people
+    ]
 
 
 def _shared_rides(user_id: str, role: RatingRole) -> Select:
