@@ -4,7 +4,7 @@ import { DashboardNavbar } from '../components/DashboardNavbar'
 import { ApiError } from '../lib/api'
 import { getUser } from '../lib/auth'
 import { createPersonalChat, fetchChats, fetchMessages, sendMessage, type Chat, type ChatMessage } from '../lib/chats'
-import { DESTINATION, formatDeparture } from '../lib/rides'
+import { formatDeparture } from '../lib/rides'
 import { reversePlace } from '../lib/places'
 import { errorNotice, headingClass, inputClass, primaryButton } from '../styles'
 
@@ -296,7 +296,7 @@ export default function MessagesPage() {
                         <span className="block break-all text-sm text-subtle">
                           {rideOrigins[chat.ride_id] === undefined
                             ? 'Loading ride…'
-                            : `${rideOrigins[chat.ride_id] ?? 'Pickup location unavailable'} → ${DESTINATION}`}
+                            : `${rideOrigins[chat.ride_id] ?? 'Pickup location unavailable'}`}
                           {chat.departure_time && ` · ${formatDeparture(chat.departure_time)}`}
                         </span>
                         {chat.type === 'personal' && (
