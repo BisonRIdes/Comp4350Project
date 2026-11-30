@@ -163,6 +163,35 @@ paths:
               schema: { $ref: "#/components/schemas/User" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+    patch:
+      tags: [Users]
+      operationId: updateCurrentUser
+      summary: The logged-in student edits their own account (partial update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200":
+          description: The updated account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: >-
+            `new_password` was sent without the right `current_password`. Nothing is changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Another account already has that username
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /rides:
     get:
       tags: [Rides]
@@ -997,6 +1026,25 @@ components:
           description: Must have an uppercase letter, a lowercase letter, a number and a symbol.
         is_driver: { type: boolean, default: false }
 
+    UpdateUserRequest:
+      type: object
+      description: >-
+        Send at least one of `username`, `is_driver` or `new_password`.
+        `current_password` on its own changes nothing.
+      properties:
+        username: { type: string, minLength: 3, maxLength: 36, description: Must be unique }
+        is_driver: { type: boolean }
+        current_password:
+          type: string
+          format: password
+          description: Required with `new_password`.
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          description: Same rules as signup. Must have an uppercase letter, a lowercase letter, a number and a symbol.
+
     GeoJSONPoint:
       type: object
       required: [type, coordinates]
@@ -1053,7 +1101,7 @@ components:
     CreateRideRequest:
       type: object
       description: The driver is whoever is logged in.
-      required: [origin_point, departure_time]
+      required: [origin_point, departure_time, price_cents]
       properties:
         origin_point: { $ref: "#/components/schemas/GeoJSONPoint" }
         departure_time: { type: string, format: date-time }
@@ -1065,6 +1113,7 @@ components:
 
     UpdateRideRequest:
       type: object
+      description: Leave a field out to keep it. null is rejected with 422.
       minProperties: 1
       properties:
         origin_point: { $ref: "#/components/schemas/GeoJSONPoint" }
