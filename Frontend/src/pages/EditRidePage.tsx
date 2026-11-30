@@ -5,6 +5,7 @@ import { DashboardNavbar } from '../components/DashboardNavbar'
 import { GroupChatButton } from '../components/GroupChatButton'
 import { Icon } from '../components/Icon'
 import { icons } from '../components/icons'
+import { RateOnRide } from '../components/RateOnRide'
 import { SeatStepper } from '../components/SeatStepper'
 import { TextField } from '../components/TextField'
 import { errorNotice, headingClass, primaryButton } from '../styles'
@@ -184,6 +185,14 @@ export default function EditRidePage() {
         ) : (
           <>
           <GroupChatButton rideId={rideId} />
+          {/* The ride is this driver's (checked when it loaded), so they can rate its accepted riders. */}
+          <RateOnRide
+            rideId={rideId}
+            title="Your riders"
+            description="Rate each rider any time after you accept them. You can change a rating later."
+            emptyMessage="No riders yet. Once you accept a request, you can rate them here."
+            className="mt-10"
+          />
           <form onSubmit={handleSubmit} noValidate className="mt-10 space-y-8">
             <div className="space-y-4">
               <AddressInput

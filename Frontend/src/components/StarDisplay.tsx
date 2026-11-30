@@ -4,10 +4,19 @@ import { icons } from './icons'
 
 const starsLabel = (stars: number) => `${stars} of ${MAX_STARS} stars`
 
-// An average like "★ 4.6 (12)", or "New" before anyone has rated them (average is null then).
+// An average like "★ 4.6 (12)", or "☆ New" before anyone has rated them (average is null then).
+// The empty star keeps the same shape as a rating without looking like a score.
 export function StarAverage({ average, count }: { average: number | null | undefined; count: number }) {
   if (average == null || count === 0) {
-    return <span className="rounded-full bg-mist px-2 py-0.5 text-[11px] font-medium text-ink">New</span>
+    return (
+      <span className="inline-flex items-center gap-1 text-xs">
+        <Icon className="h-3 w-3 text-subtle">{icons.star}</Icon>
+        <span aria-hidden="true" className="font-medium text-subtle">
+          New
+        </span>
+        <span className="sr-only">No ratings yet</span>
+      </span>
+    )
   }
   const ratings = count === 1 ? 'rating' : 'ratings'
   return (
