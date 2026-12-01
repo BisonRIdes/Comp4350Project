@@ -1,3 +1,4 @@
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -6,9 +7,13 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 
 from database import Base, engine
-from routers import auth, chats, payments, payouts, ride_requests, rides, updates, users
+from routers import auth, chats, payments, payouts, ratings, ride_requests, rides, updates, users
 
 API_KEY = os.environ["API_KEY"]
+
+# Without this, Python drops our info-level messages (e.g. rides edited or cancelled), so they
+# never reach Render's logs. Each line gets a timestamp.
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 header_scheme = APIKeyHeader(name="x-key", auto_error=None)
 
@@ -46,3 +51,4 @@ app.include_router(chats.router)
 app.include_router(updates.router)
 app.include_router(payments.router)
 app.include_router(payouts.router)
+app.include_router(ratings.router)
