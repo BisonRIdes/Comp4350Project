@@ -462,7 +462,6 @@ async def test_send_chat_message_rejects_excess_message_limit():
     assert response.json()["detail"] == "Message is too long"
 
 
-
 async def test_nonparticipant_cannot_send_or_list_chat_messages():
     driver_id = await make_user("driver", True)
     rider_id = await make_user("rider")
