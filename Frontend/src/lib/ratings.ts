@@ -37,6 +37,28 @@ export type PendingRating = {
   role: RatingRole
 }
 
+// A user's average stars in one role and how many ratings it's from; average is null until rated.
+export type RatingStats = {
+  average: number | null
+  count: number
+}
+
+// A comment someone left about this user. Who wrote it is never sent.
+export type RatingComment = {
+  stars: number
+  comment: string
+  role: RatingRole // the rated user's role on that ride
+  updated_at: string
+}
+
+// How a user has been rated as a driver and as a rider (UserRating).
+export type UserRating = {
+  user_id: string
+  as_driver: RatingStats
+  as_rider: RatingStats
+  recent_comments: RatingComment[] // up to 5, both roles, most recently changed first
+}
+
 // Rate someone on a ride, or change the rating already given. The same call does both:
 // the backend answers 201 the first time and 200 after. A blank comment is sent as none.
 export async function saveRating(rideId: string, userId: string, stars: number, comment: string): Promise<Rating> {
@@ -52,6 +74,13 @@ export async function saveRating(rideId: string, userId: string, stars: number, 
 // Throws an ApiError with status 403 if the user isn't on the ride.
 export async function fetchPeopleToRate(rideId: string): Promise<RateablePerson[]> {
   const response = await apiFetch(`/rides/${rideId}/ratings/people`)
+  await throwIfNotOk(response)
+  return response.json()
+}
+
+// A user's averages as a driver and as a rider, and the newest comments about them.
+export async function fetchUserRating(userId: string): Promise<UserRating> {
+  const response = await apiFetch(`/users/${userId}/rating`)
   await throwIfNotOk(response)
   return response.json()
 }
