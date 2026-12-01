@@ -14,6 +14,7 @@ from tests.helpers import (
     auth,
     client,
     make_payment,
+    make_payout_account,
     make_request,
     make_ride,
     make_user,
@@ -27,6 +28,7 @@ pytestmark = pytest.mark.regression
 async def accepted_seat(price_cents: int | None = 500) -> tuple[str, str, str]:
     """A rider whose request the driver accepted. Returns (driver id, rider id, request id)."""
     driver_id = await make_user("driver", True)
+    await make_payout_account(driver_id)
     ride_id = await make_ride(driver_id, price_cents=price_cents)
     rider_id = await make_user("rider")
     request_id = await make_request(ride_id, rider_id, "accepted")
@@ -37,7 +39,7 @@ async def accepted_seat(price_cents: int | None = 500) -> tuple[str, str, str]:
 
 
 async def test_start_payment(fake_stripe):
-    _, rider_id, request_id = await accepted_seat(price_cents=500)
+    driver_id, rider_id, request_id = await accepted_seat(price_cents=500)
 
     response = client.post(f"/requests/{request_id}/payment", headers=auth(rider_id))
 
@@ -46,7 +48,8 @@ async def test_start_payment(fake_stripe):
     assert body["status"] == "unpaid"
     assert body["amount_cents"] == 500
     assert body["client_secret"] == f"pi_{request_id}_secret"
-    assert fake_stripe.calls == [("start", request_id, 500)]
+    # the payment goes to the driver's Stripe account
+    assert fake_stripe.calls == [("start", request_id, 500, f"acct_{driver_id}")]
     async with SessionLocal() as db:
         payment = await db.get(Payment, request_id)
     assert payment.stripe_payment_id == f"pi_{request_id}"
@@ -67,8 +70,8 @@ async def test_start_payment_again_reuses_the_same_payment(fake_stripe):
 async def test_start_payment_from_two_tabs_at_once(fake_stripe, monkeypatch):
     _, rider_id, request_id = await accepted_seat()
 
-    async def other_tab_saves_first(request_id, amount_cents):
-        intent = await fake_stripe.start_payment(request_id, amount_cents)
+    async def other_tab_saves_first(request_id, amount_cents, driver_account_id):
+        intent = await fake_stripe.start_payment(request_id, amount_cents, driver_account_id)
         await make_payment(request_id)
         return intent
 
@@ -166,6 +169,28 @@ async def test_start_payment_not_logged_in():
     response = client.post("/requests/nope/payment")
 
     assert response.status_code == 401
+
+
+async def test_start_payment_before_the_driver_set_up_payouts(fake_stripe):
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id, price_cents=500)
+    rider_id = await make_user("rider")
+    request_id = await make_request(ride_id, rider_id, "accepted")
+
+    response = client.post(f"/requests/{request_id}/payment", headers=auth(rider_id))
+
+    assert response.status_code == 409
+    assert "hasn't finished setting up payouts" in response.json()["detail"]
+    assert fake_stripe.calls == []
+
+
+async def test_start_payment_while_the_drivers_payouts_are_incomplete(fake_stripe):
+    _, rider_id, request_id = await accepted_seat()
+    fake_stripe.transfers = "inactive"
+
+    response = client.post(f"/requests/{request_id}/payment", headers=auth(rider_id))
+
+    assert response.status_code == 409
 
 
 # read a payment

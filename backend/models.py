@@ -150,3 +150,12 @@ class MessageRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
+
+
+class DriverPayoutAccount(Base):
+    """The Stripe account a driver is paid into. Stripe holds their bank details and identity."""
+
+    __tablename__ = "driver_payout_accounts"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey(user_id), primary_key=True)
+    stripe_account_id: Mapped[str] = mapped_column(String(255), unique=True)

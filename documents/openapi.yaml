@@ -34,6 +34,7 @@ tags:
   - name: Requests
   - name: Updates
   - name: Payments
+  - name: Payouts
   - name: Chats
   - name: Ratings
 
@@ -479,7 +480,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: The driver hasn't accepted the request, or the ride has no price
+          description: The driver hasn't accepted the request, the ride has no price, or the driver hasn't finished setting up payouts
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -509,6 +510,59 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /payouts/me:
+    get:
+      tags: [Payouts]
+      operationId: readPayoutStatus
+      summary: Whether the logged-in driver can be paid yet
+      description: Riders can only pay for seats on a driver's rides once this is `active`.
+      responses:
+        "200":
+          description: The driver's payout status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayoutStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotADriver" }
+        "502": { $ref: "#/components/responses/PaymentProviderError" }
+  /payouts/onboarding:
+    post:
+      tags: [Payouts]
+      operationId: startPayoutOnboarding
+      summary: Start or continue setting up payouts
+      description: |
+        Creates the driver's Stripe Express account the first time, then returns a one-time link to
+        Stripe's onboarding form. Stripe collects their identity and the bank account or debit card
+        they're paid to, then sends them back to the app's `/payouts` page.
+      responses:
+        "200":
+          description: Link to Stripe's onboarding form
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotADriver" }
+        "502": { $ref: "#/components/responses/PaymentProviderError" }
+        "503": { $ref: "#/components/responses/PaymentsNotSetUp" }
+  /payouts/dashboard:
+    post:
+      tags: [Payouts]
+      operationId: openPayoutDashboard
+      summary: A one-time link into the driver's Stripe Express dashboard
+      responses:
+        "200":
+          description: Link to the driver's Stripe dashboard
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotADriver" }
+        "409":
+          description: The driver hasn't filled in Stripe's onboarding form yet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/PaymentProviderError" }
   /payments/webhook:
     post:
       tags: [Payments]
@@ -869,6 +923,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    NotADriver:
+      description: Only drivers get paid out
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     PaymentsNotSetUp:
       description: The server has no Stripe keys (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`)
       content:
@@ -1156,6 +1215,21 @@ components:
           type: array
           description: This user's requests that have been accepted or declined (rider view)
           items: { $ref: "#/components/schemas/RideRequestDetails" }
+
+    PayoutStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [not_started, incomplete, active]
+          description: "`active`: Stripe can send this driver money, so riders can pay for seats on their rides."
+
+    Link:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri, description: A one-time Stripe link to open in the browser }
 
     RatingRole:
       type: string

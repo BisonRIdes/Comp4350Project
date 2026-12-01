@@ -13,6 +13,7 @@ import RideDetailsPage from './pages/RideDetailsPage'
 import NotificationsPage from './pages/NotificationsPage'
 import HistoryPage from './pages/HistoryPage'
 import MessagesPage from './pages/MessagesPage'
+import PayoutsPage from './pages/PayoutsPage'
 import { GuestOnly, RequireAuth } from './components/RouteGuards'
 import { UpdatesProvider } from './components/UpdatesProvider'
 
@@ -47,6 +48,7 @@ function App() {
           <Route path="/messages" element={<RequireAuth><MessagesPage /></RequireAuth>} />
           <Route path="/messages/:chatId" element={<RequireAuth><MessagesPage /></RequireAuth>} />
           <Route path="/requests/:requestId/pay" element={<RequireAuth><PaymentPage /></RequireAuth>} />
+          <Route path="/payouts" element={<RequireAuth><PayoutsPage /></RequireAuth>} />
         </Routes>
       </UpdatesProvider>
     </BrowserRouter>
