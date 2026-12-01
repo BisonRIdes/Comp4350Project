@@ -300,7 +300,7 @@ export default function MessagesPage() {
                           {chat.departure_time && ` · ${formatDeparture(chat.departure_time)}`}
                         </span>
                         {chat.type === 'personal' && (
-                          <span className="block break-all text-sm text-subtle">
+                          <span className="mt-2 inline-flex max-w-full break-all rounded-full bg-ink px-3 py-1 text-xs font-medium text-white">
                             {chat.participants.find((participant) => participant.id !== user?.id)?.username ?? 'Unknown participant'}
                           </span>
                         )}
