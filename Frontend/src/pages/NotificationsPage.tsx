@@ -5,7 +5,6 @@ import { Icon } from '../components/Icon'
 import { icons } from '../components/icons'
 import { IncomingRequestCard } from '../components/IncomingRequestCard'
 import { RequestUpdateCard } from '../components/RequestUpdateCard'
-import { usePendingRatings } from '../hooks/usePendingRatings'
 import { useUpdates } from '../hooks/useUpdates'
 import { getUser } from '../lib/auth'
 import { errorNotice, headingClass } from '../styles'
@@ -38,11 +37,10 @@ export default function NotificationsPage() {
     error,
     markDecisionsSeen,
     clearNewDecisions,
+    // One line however many there are, so reminders don't crowd out requests. Hidden if none.
+    ratingsToRate: toRate,
   } = useUpdates()
   const isDriver = getUser()?.is_driver ?? false
-  // One line however many there are, so reminders don't crowd out requests. Hidden if none
-  // (or if they couldn't load: the Rate your rides page shows that error instead).
-  const { peopleCount: toRate } = usePendingRatings()
 
   // New answers first, latest arrival on top, then the rest in ride order. Requests have no timestamps,
   // so arrival order is only known for answers that came in while this browser was open.

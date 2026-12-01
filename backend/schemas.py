@@ -152,6 +152,8 @@ class UpdatesOut(BaseModel):
 
     pending_requests: list[RideRequestDetailsOut]
     request_updates: list[RideRequestDetailsOut]
+    # people from rides that have left that this user hasn't rated yet (GET /ratings/pending)
+    ratings_to_rate: int
 
 
 class SaveRatingBody(BaseModel):

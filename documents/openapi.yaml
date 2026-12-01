@@ -541,8 +541,9 @@ paths:
       operationId: getUpdates
       summary: Get everything needed to refresh the page for the logged-in user
       description: |
-        Returns pending requests waiting on this user (as a driver) and requests
-        this user made (as a rider) that have since been accepted or declined.
+        Returns pending requests waiting on this user (as a driver), requests
+        this user made (as a rider) that have since been accepted or declined,
+        and how many people from rides that have left they still have to rate.
       responses:
         "200":
           description: Updates for the logged-in user
@@ -1184,8 +1185,14 @@ components:
 
     Updates:
       type: object
-      required: [pending_requests, request_updates]
+      required: [pending_requests, request_updates, ratings_to_rate]
       properties:
+        ratings_to_rate:
+          type: integer
+          minimum: 0
+          description: |
+            How many people from rides that have left this user hasn't rated yet, for a badge.
+            Always the length of `GET /ratings/pending`.
         pending_requests:
           type: array
           description: Requests on this user's rides that are still waiting for a response (driver view)

@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { usePeopleToRate } from '../hooks/usePeopleToRate'
+import { useUpdates } from '../hooks/useUpdates'
 import type { RateablePerson, Rating } from '../lib/ratings'
 import { errorNotice } from '../styles'
 import { ProfileName } from './ProfileDialog'
@@ -103,6 +104,8 @@ export function RateOnRide({
   onSaved?: (rating: Rating) => void
 }) {
   const { people, loading, error, replaceRating } = usePeopleToRate(rideId)
+  // Re-checks the "people to rate" badge right after a save instead of waiting for the next poll.
+  const { refresh } = useUpdates()
   const [openId, setOpenId] = useState<string | null>(null)
 
   let body: ReactNode
@@ -134,6 +137,7 @@ export function RateOnRide({
               replaceRating(rating)
               setOpenId(null)
               onSaved?.(rating)
+              void refresh()
             }}
           />
         ))}

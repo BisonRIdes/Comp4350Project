@@ -53,7 +53,6 @@ export function usePendingRatings() {
 
   return {
     rides: groupByRide(pending ?? []),
-    peopleCount: pending?.length ?? 0,
     loading: pending === null && !error,
     error,
     markRated,
