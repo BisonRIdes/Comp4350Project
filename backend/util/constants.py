@@ -29,3 +29,10 @@ FAILED_LOGIN_WINDOW_SECONDS: Final = 15 * 60
 # A driver can't cancel a ride with accepted riders less than this long before it leaves, so riders
 # aren't left without a ride at the last minute. Rides nobody has joined can always be deleted.
 CANCEL_CUTOFF_HOURS: Final = 12
+
+# Ratings are whole stars from 1 to 5, with an optional short comment.
+MIN_STARS: Final = 1
+MAX_STARS: Final = 5
+RATING_COMMENT_LENGTH: Final = 500
+# How many of the newest comments a user's rating summary shows.
+RECENT_RATING_COMMENTS: Final = 5
