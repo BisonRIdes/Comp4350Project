@@ -692,8 +692,9 @@ paths:
       operationId: saveRating
       summary: Rate the driver or a rider on your ride, or change that rating
       description: |
-        The rater is whoever is logged in. Riders rate the driver, and the driver rates each
-        accepted rider; riders don't rate each other, and nobody rates themselves.
+        The rater is whoever is logged in. The driver rates each accepted rider; an accepted rider
+        rates the driver and the other accepted riders on the same ride. Nobody rates themselves,
+        and a rating belongs to one ride.
 
         Open from the moment the driver accepts the rider, so before, during and after the
         trip (e.g. for rudeness in the chat). One rating per person per ride: the first call
@@ -725,7 +726,7 @@ paths:
         "403":
           description: |
             The logged-in user isn't on this ride (as its driver or an accepted rider), or the
-            person they're rating can't be rated by them (e.g. a rider rating another rider)
+            person they're rating isn't on it (e.g. someone from another ride, or who cancelled)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -764,9 +765,9 @@ paths:
       operationId: listPeopleToRate
       summary: Everyone the logged-in user can rate on this ride
       description: |
-        The driver gets each accepted rider, and an accepted rider gets the driver (never the
-        other riders), sorted by username. Uses the same rule as saving a rating, so everyone
-        listed can be rated. Each person comes with the logged-in user's own rating of them on
+        The driver gets each accepted rider; an accepted rider gets the driver and the other
+        accepted riders (never themselves). The driver comes first, then riders by username.
+        Uses the same rule as saving a rating, so everyone listed can be rated. Each person comes with the logged-in user's own rating of them on
         this ride, or null; other people's ratings are never included. Works before, during and
         after the trip. A driver with no accepted riders gets an empty list.
       responses:
@@ -793,10 +794,10 @@ paths:
       operationId: listPendingRatings
       summary: Reminders of who the logged-in user hasn't rated yet
       description: |
-        Across every ride the user drove or was accepted on that has already left: the driver
-        (as a rider) or each accepted rider (as the driver) they haven't rated yet.
-        Rating is open earlier, from acceptance, but rides that haven't left aren't listed.
-        Newest ride first, then by username.
+        Across every ride the user drove or was accepted on that has already left: everyone on it
+        they can rate and haven't yet (as the driver, each accepted rider; as a rider, the driver
+        and the other accepted riders). Rating is open earlier, from acceptance, but rides that
+        haven't left aren't listed. Newest ride first, then the driver before riders by username.
       responses:
         "200":
           description: People to rate
@@ -814,7 +815,18 @@ paths:
       tags: [Ratings]
       operationId: getUserRating
       summary: How a user has been rated as a driver and as a rider
-      description: The two roles are averaged separately. Comments never say who wrote them.
+      description: |
+        The two roles are averaged separately. Comments never say who wrote them.
+        Without `role`, `recent_comments` mixes both roles (e.g. for the user's own profile).
+        With `role`, it holds only comments about them in that role (e.g. `driver` when deciding
+        whether to ride with them), so the other role's comments can't take up the spots.
+        The averages always cover both roles.
+      parameters:
+        - name: role
+          in: query
+          required: false
+          description: Only return comments about the user in this role
+          schema: { $ref: "#/components/schemas/RatingRole" }
       responses:
         "200":
           description: The user's rating summary
@@ -823,6 +835,11 @@ paths:
               schema: { $ref: "#/components/schemas/UserRating" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`role` is something other than `driver` or `rider`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
 components:
   securitySchemes:
@@ -1228,13 +1245,16 @@ components:
     PendingRating:
       type: object
       description: Someone the logged-in user shared a ride with and hasn't rated yet.
-      required: [ride_id, departure_time, user_id, username, role]
+      required: [ride_id, departure_time, user_id, username, role, your_role]
       properties:
         ride_id: { type: string, format: uuid }
         departure_time: { type: string, format: date-time, description: When the ride left }
         user_id: { type: string, format: uuid, description: The person to rate }
         username: { type: string }
         role: { $ref: "#/components/schemas/RatingRole" }
+        your_role:
+          $ref: "#/components/schemas/RatingRole"
+          description: The logged-in user's own role on that ride (whether they drove or rode)
 
     RatingStats:
       type: object

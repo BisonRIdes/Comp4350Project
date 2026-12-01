@@ -1,5 +1,5 @@
 import { useUserRating } from '../hooks/useUserRating'
-import { MAX_STARS, type RatingStats } from '../lib/ratings'
+import { MAX_STARS, type RatingRole, type RatingStats } from '../lib/ratings'
 import { errorNotice } from '../styles'
 import { Icon } from './Icon'
 import { icons } from './icons'
@@ -34,17 +34,21 @@ function RoleAverage({ label, stats }: { label: string; stats: RatingStats }) {
 }
 
 // How a user has been rated: averages as a driver and as a rider, kept apart, then up to five of
-// the newest comments from either role, each labelled with the role. Who wrote them isn't shown.
+// the newest comments. Without `role` they come from both roles, each labelled with its role (your
+// own profile); with `role`, only that role's (e.g. 'driver' when deciding to ride with someone).
+// Who wrote them isn't shown.
 export function RatingSummary({
   userId,
+  role,
   title = 'Your ratings',
   className = '',
 }: {
   userId: string
+  role?: RatingRole
   title?: string
   className?: string
 }) {
-  const { rating, loading, error } = useUserRating(userId)
+  const { rating, loading, error } = useUserRating(userId, role)
 
   return (
     <section className={className}>
@@ -63,7 +67,7 @@ export function RatingSummary({
             <RoleAverage label="As a rider" stats={rating.as_rider} />
           </div>
 
-          <h3 className="mt-8 text-base font-semibold">Recent comments</h3>
+          <h3 className="mt-8 text-base font-semibold">Recent comments{role && ` as a ${role}`}</h3>
           {rating.recent_comments.length > 0 ? (
             <ul className="mt-3 divide-y divide-black/5 rounded-3xl bg-white ring-1 ring-black/10">
               {rating.recent_comments.map((item, index) => (
@@ -71,7 +75,9 @@ export function RatingSummary({
                   <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-subtle">
                     <StarRow stars={item.stars} />
                     <span>
-                      as a {item.role} · {commentDate.format(new Date(item.updated_at))}
+                      {/* The heading already says the role when the comments are for one role. */}
+                      {!role && `as a ${item.role} · `}
+                      {commentDate.format(new Date(item.updated_at))}
                     </span>
                   </p>
                   <p className="mt-1.5 break-words text-[15px] text-ink">“{item.comment}”</p>
@@ -79,7 +85,7 @@ export function RatingSummary({
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-[15px] text-subtle">No comments yet.</p>
+            <p className="mt-3 text-[15px] text-subtle">No comments{role && ` as a ${role}`} yet.</p>
           )}
         </>
       )}

@@ -32,7 +32,7 @@ function RideRow({
         <div className="min-w-0 flex-1">
           <p className="text-[17px] font-semibold tracking-tight">{formatDeparture(ride.departureTime)}</p>
           <p className="mt-0.5 text-sm text-subtle">
-            {ride.driverName ? `Driven by ${ride.driverName}` : 'You drove'} · {leftToRate(ride.people.length)} ·{' '}
+            {ride.yourRole === 'driver' ? 'You drove' : 'You rode'} · {leftToRate(ride.people.length)} ·{' '}
             <Link to={`/rides/${ride.rideId}`} className="font-medium text-ink underline-offset-4 hover:underline">
               View ride
             </Link>

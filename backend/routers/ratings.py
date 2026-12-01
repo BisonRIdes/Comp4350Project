@@ -13,6 +13,7 @@ from schemas import (
     RateablePersonOut,
     RatingComment,
     RatingOut,
+    RatingRole,
     SaveRatingBody,
     UserRatingOut,
 )
@@ -123,19 +124,22 @@ async def list_pending_ratings(
     return await pending_ratings(user.id, db)
 
 
-# how a user has been rated as a driver and as a rider, with their newest comments
+# how a user has been rated as a driver and as a rider, with their newest comments;
+# `role` keeps only the comments about them in that role (the averages always cover both)
 @router.get("/users/{user_id}/rating", response_model=UserRatingOut)
 async def get_user_rating(
-    user_id: str, db: Annotated[AsyncSession, Depends(get_db)]
+    user_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    role: RatingRole | None = None,
 ) -> UserRatingOut:
     if await db.get(User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")
 
+    comments = select(Rating).where(Rating.ratee_id == user_id, Rating.comment.is_not(None))
+    if role is not None:
+        comments = comments.where(Rating.ratee_role == role)
     with_comments = await db.scalars(
-        select(Rating)
-        .where(Rating.ratee_id == user_id, Rating.comment.is_not(None))
-        .order_by(Rating.updated_at.desc())
-        .limit(RECENT_RATING_COMMENTS)
+        comments.order_by(Rating.updated_at.desc()).limit(RECENT_RATING_COMMENTS)
     )
     return UserRatingOut(
         user_id=user_id,

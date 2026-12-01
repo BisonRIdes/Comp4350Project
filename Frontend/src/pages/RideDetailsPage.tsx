@@ -4,6 +4,7 @@ import { GroupChatButton } from '../components/GroupChatButton'
 import { Icon } from '../components/Icon'
 import { icons } from '../components/icons'
 import { LazyRideMap } from '../components/LazyRideMap'
+import { ProfileName } from '../components/ProfileDialog'
 import { RateOnRide } from '../components/RateOnRide'
 import type { Ride } from '../components/RideCard'
 import { RequestStatusBadge } from '../components/RequestStatusBadge'
@@ -32,7 +33,9 @@ function RideSummary({ ride }: { ride: Ride }) {
       <p className="mt-0.5 text-sm text-subtle">{formatDeparture(ride.departure)}</p>
       {ride.driver && (
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-subtle">
-          Driven by {ride.driver}
+          <span>
+            Driven by <ProfileName userId={ride.driverId} username={ride.driver} role="driver" />
+          </span>
           {ride.ratingCount !== undefined && <StarAverage average={ride.rating} count={ride.ratingCount} />}
         </p>
       )}
@@ -77,8 +80,8 @@ function RequestSeat({ rideId, full }: { rideId: string; full: boolean }) {
             {/* Rating opens once accepted, so a rider can rate before, during or after the trip. */}
             <RateOnRide
               rideId={rideId}
-              title="Rate your driver"
-              description="You can rate any time after you're accepted, and change it later."
+              title="Rate people on this ride"
+              description="Rate your driver and the other riders any time after you're accepted. You can change a rating later."
               emptyMessage="There's no one to rate on this ride."
               className="mt-12"
             />

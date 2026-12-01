@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { fetchPendingRatings, type PendingRating } from '../lib/ratings'
+import { fetchPendingRatings, type PendingRating, type RatingRole } from '../lib/ratings'
 
 // One ride that has left with people the user hasn't rated yet.
 export type RideToRate = {
   rideId: string
   departureTime: string
-  // The driver's name if the user was a rider; null if the user drove.
-  driverName: string | null
+  // Whether the user drove or rode.
+  yourRole: RatingRole
   people: PendingRating[]
 }
 
@@ -17,10 +17,9 @@ function groupByRide(pending: PendingRating[]): RideToRate[] {
     const ride = rides.get(person.ride_id) ?? {
       rideId: person.ride_id,
       departureTime: person.departure_time,
-      driverName: null,
+      yourRole: person.your_role,
       people: [],
     }
-    if (person.role === 'driver') ride.driverName = person.username
     ride.people.push(person)
     rides.set(person.ride_id, ride)
   }

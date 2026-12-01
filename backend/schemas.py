@@ -212,6 +212,8 @@ class PendingRatingOut(BaseModel):
     username: str
     # their role on that ride
     role: RatingRole
+    # the logged-in user's own role on that ride ("You drove" or "You rode")
+    your_role: RatingRole
 
 
 class RatingComment(BaseModel):

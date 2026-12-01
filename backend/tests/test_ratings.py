@@ -256,12 +256,39 @@ async def test_cancelled_rider_cant_change_their_rating():
     assert [rating.stars for rating in await saved_ratings()] == [3]
 
 
-async def test_rider_cant_rate_another_rider():
+async def test_rider_rates_a_co_rider():
     _, rider_id, ride_id = await ride_with_rider()
-    other_rider_id = await make_user("other_rider")
-    await make_registration(ride_id, other_rider_id)
+    co_rider_id = await make_user("co_rider")
+    await make_registration(ride_id, co_rider_id)
 
-    response = rate(ride_id, rider_id, other_rider_id)
+    response = rate(ride_id, rider_id, co_rider_id, stars=4, comment="Good company")
+
+    assert response.status_code == 201
+    assert response.json()["ratee_id"] == co_rider_id
+    assert response.json()["ratee_role"] == "rider"
+
+
+async def test_rider_cant_rate_a_rider_from_another_ride():
+    driver_id, rider_id, ride_id = await ride_with_rider()
+    other_ride_id = await make_ride(driver_id)
+    stranger_id = await make_user("stranger")
+    await make_registration(other_ride_id, stranger_id)
+
+    # not on this ride, and this rider isn't on theirs
+    on_my_ride = rate(ride_id, rider_id, stranger_id)
+    on_their_ride = rate(other_ride_id, rider_id, stranger_id)
+
+    assert on_my_ride.status_code == 403
+    assert on_their_ride.status_code == 403
+    assert await count_ratings() == 0
+
+
+async def test_rider_cant_rate_a_co_rider_who_cancelled():
+    _, rider_id, ride_id = await ride_with_rider()
+    # was accepted, then cancelled, which removed their registration
+    cancelled_id = await make_user("cancelled")
+
+    response = rate(ride_id, rider_id, cancelled_id)
 
     assert response.status_code == 403
     assert await count_ratings() == 0
@@ -377,15 +404,22 @@ async def test_people_driver_sees_each_rider_by_name():
     ]
 
 
-async def test_people_rider_sees_only_the_driver():
+async def test_people_rider_sees_driver_then_co_riders():
     driver_id, rider_id, ride_id = await ride_with_rider()
-    # riders don't learn the other riders' names through this
-    await make_registration(ride_id, await make_user("other_rider"))
+    zoe_id = await make_user("zoe")
+    amy_id = await make_user("amy")
+    await make_registration(ride_id, zoe_id)
+    await make_registration(ride_id, amy_id)
 
     response = people_to_rate(ride_id, rider_id)
 
     assert response.status_code == 200
-    assert [(p["user_id"], p["role"]) for p in response.json()] == [(driver_id, "driver")]
+    # the driver first, then the other riders by name, never themselves
+    assert [(p["user_id"], p["role"]) for p in response.json()] == [
+        (driver_id, "driver"),
+        (amy_id, "rider"),
+        (zoe_id, "rider"),
+    ]
 
 
 async def test_people_shows_my_rating_after_saving():
@@ -404,14 +438,17 @@ async def test_people_never_shows_other_peoples_ratings():
     driver_id, rider_id, ride_id = await ride_with_rider()
     other_rider_id = await make_user("other_rider")
     await make_registration(ride_id, other_rider_id)
-    # both riders rate the driver; only the asking rider's own rating may come back
+    # both riders rate the driver, and the other rider also rates this one;
+    # only the asking rider's own rating may come back
     rate(ride_id, rider_id, driver_id, stars=5)
     rate(ride_id, other_rider_id, driver_id, stars=1)
+    rate(ride_id, other_rider_id, rider_id, stars=2)
 
-    as_rider = people_to_rate(ride_id, rider_id).json()
+    as_rider = {p["user_id"]: p["my_rating"] for p in people_to_rate(ride_id, rider_id).json()}
     as_driver = people_to_rate(ride_id, driver_id).json()
 
-    assert [p["my_rating"]["stars"] for p in as_rider] == [5]
+    assert as_rider[driver_id]["stars"] == 5
+    assert as_rider[other_rider_id] is None
     assert all(p["my_rating"] is None for p in as_driver)
 
 
@@ -508,8 +545,37 @@ async def test_pending_rider_sees_driver():
             "user_id": driver_id,
             "username": "driver",
             "role": "driver",
+            "your_role": "rider",
         }
     ]
+
+
+async def test_pending_rider_sees_driver_then_co_riders():
+    driver_id, rider_id, ride_id = await ride_with_rider()
+    zoe_id = await make_user("zoe")
+    amy_id = await make_user("amy")
+    await make_registration(ride_id, zoe_id)
+    await make_registration(ride_id, amy_id)
+
+    response = client.get("/ratings/pending", headers=auth(rider_id))
+
+    assert [(p["user_id"], p["role"], p["your_role"]) for p in response.json()] == [
+        (driver_id, "driver", "rider"),
+        (amy_id, "rider", "rider"),
+        (zoe_id, "rider", "rider"),
+    ]
+
+
+async def test_pending_keeps_co_riders_after_rating_the_driver():
+    # the ride stays a reminder, and still says this user rode, once only co-riders are left
+    driver_id, rider_id, ride_id = await ride_with_rider()
+    co_rider_id = await make_user("co_rider")
+    await make_registration(ride_id, co_rider_id)
+
+    rate(ride_id, rider_id, driver_id)
+    response = client.get("/ratings/pending", headers=auth(rider_id))
+
+    assert [(p["user_id"], p["your_role"]) for p in response.json()] == [(co_rider_id, "rider")]
 
 
 async def test_pending_driver_sees_each_rider_by_name():
@@ -520,9 +586,9 @@ async def test_pending_driver_sees_each_rider_by_name():
 
     response = client.get("/ratings/pending", headers=auth(driver_id))
 
-    assert [(p["username"], p["role"]) for p in response.json()] == [
-        ("amy", "rider"),
-        ("zoe", "rider"),
+    assert [(p["username"], p["role"], p["your_role"]) for p in response.json()] == [
+        ("amy", "rider", "driver"),
+        ("zoe", "rider", "driver"),
     ]
 
 
@@ -661,6 +727,80 @@ async def test_user_rating_shows_latest_comments_without_who_wrote_them():
     assert set(comments[0]) == {"stars", "comment", "role", "updated_at"}
     assert comments[0]["role"] == "driver"
     assert comments[0]["stars"] == 4
+
+
+async def driver_who_also_rode() -> str:
+    """A driver with one comment about their driving and one about them as a rider; their id."""
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id)
+    await make_rating(
+        ride_id, await make_user("rider"), driver_id, "driver", 5, comment="Great driver"
+    )
+    other_driver_id = await make_user("other_driver", True)
+    other_ride_id = await make_ride(other_driver_id)
+    await make_rating(
+        other_ride_id, other_driver_id, driver_id, "rider", 2, comment="Late as a passenger"
+    )
+    return driver_id
+
+
+async def test_user_rating_comments_as_a_driver_only():
+    driver_id = await driver_who_also_rode()
+
+    response = client.get(f"/users/{driver_id}/rating?role=driver", headers=auth(driver_id))
+
+    body = response.json()
+    assert [c["comment"] for c in body["recent_comments"]] == ["Great driver"]
+    # the averages still cover both roles
+    assert body["as_driver"]["count"] == 1
+    assert body["as_rider"]["count"] == 1
+
+
+async def test_user_rating_comments_as_a_rider_only():
+    driver_id = await driver_who_also_rode()
+
+    response = client.get(f"/users/{driver_id}/rating?role=rider", headers=auth(driver_id))
+
+    assert [c["comment"] for c in response.json()["recent_comments"]] == ["Late as a passenger"]
+
+
+async def test_user_rating_role_filter_isnt_crowded_out_by_the_other_role():
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id)
+    start = datetime(2026, 11, 2, tzinfo=UTC)
+    await make_rating(
+        ride_id,
+        await make_user("rider"),
+        driver_id,
+        "driver",
+        4,
+        comment="Old but relevant",
+        saved_at=start,
+    )
+    # five newer comments about them as a rider would fill every spot without the filter
+    for i in range(5):
+        other_driver_id = await make_user(f"other_driver{i}", True)
+        await make_rating(
+            await make_ride(other_driver_id),
+            other_driver_id,
+            driver_id,
+            "rider",
+            3,
+            comment=f"as a rider {i}",
+            saved_at=start + timedelta(days=i + 1),
+        )
+
+    response = client.get(f"/users/{driver_id}/rating?role=driver", headers=auth(driver_id))
+
+    assert [c["comment"] for c in response.json()["recent_comments"]] == ["Old but relevant"]
+
+
+async def test_user_rating_unknown_role():
+    user_id = await make_user("someone")
+
+    response = client.get(f"/users/{user_id}/rating?role=passenger", headers=auth(user_id))
+
+    assert response.status_code == 422
 
 
 async def test_user_rating_user_not_found():

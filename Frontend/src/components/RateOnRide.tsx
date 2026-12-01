@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { usePeopleToRate } from '../hooks/usePeopleToRate'
 import type { RateablePerson, Rating } from '../lib/ratings'
 import { errorNotice } from '../styles'
+import { ProfileName } from './ProfileDialog'
 import { RatingForm } from './RatingForm'
 import { StarRow } from './StarDisplay'
 
@@ -37,7 +38,10 @@ function PersonRow({
           {person.username.charAt(0).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-base font-semibold">{person.username}</p>
+          {/* The name opens their card, with comments from the role they have on this ride. */}
+          <p className="text-base font-semibold">
+            <ProfileName userId={person.user_id} username={person.username} role={person.role} />
+          </p>
           {rating ? (
             <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-subtle">
               <span className="shrink-0">You rated</span>
@@ -78,7 +82,8 @@ function PersonRow({
   )
 }
 
-// Everyone the user can rate on one ride: a rider sees the driver, the driver sees each rider.
+// Everyone the user can rate on one ride: the driver sees each rider; a rider sees the driver
+// and the other riders.
 // Only one form is open at a time. Pages show this only to people on the ride.
 // className places the section on the page, e.g. its top margin.
 // onSaved lets the page react to a save too, e.g. take that person off a list of reminders.

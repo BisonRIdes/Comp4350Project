@@ -34,7 +34,8 @@ export type PendingRating = {
   departure_time: string
   user_id: string
   username: string
-  role: RatingRole
+  role: RatingRole // their role on that ride
+  your_role: RatingRole // the user's own role on that ride
 }
 
 // A user's average stars in one role and how many ratings it's from; average is null until rated.
@@ -78,9 +79,10 @@ export async function fetchPeopleToRate(rideId: string): Promise<RateablePerson[
   return response.json()
 }
 
-// A user's averages as a driver and as a rider, and the newest comments about them.
-export async function fetchUserRating(userId: string): Promise<UserRating> {
-  const response = await apiFetch(`/users/${userId}/rating`)
+// A user's averages as a driver and as a rider, and the newest comments about them. With a role,
+// only comments about them in that role come back (the averages still cover both).
+export async function fetchUserRating(userId: string, role?: RatingRole): Promise<UserRating> {
+  const response = await apiFetch(`/users/${userId}/rating${role ? `?role=${role}` : ''}`)
   await throwIfNotOk(response)
   return response.json()
 }
