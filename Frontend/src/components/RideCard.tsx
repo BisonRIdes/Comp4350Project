@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Icon } from './Icon'
 import { icons } from './icons'
+import { StarAverage } from './StarDisplay'
 import { dateFormat, timeFormat } from '../lib/format'
 
 // Where an accepted (or previewed) rider gets picked up.
@@ -22,7 +23,8 @@ export type Ride = {
   pickups?: Pickup[] // riders' pickup points in the order the driver stops, between origin and destination
   departure: string // ISO date string
   driver?: string
-  rating?: number
+  rating?: number | null // the driver's average stars; null until someone rates them
+  ratingCount?: number // how many ratings `rating` is from; missing if the backend didn't say
   car?: string
   price?: number
   seatsLeft: number
@@ -76,10 +78,9 @@ export function RideCard({
             {driver.charAt(0).toUpperCase()}
           </span>
           <span className="mt-1.5 text-sm font-medium">{driver}</span>
-          {ride.rating !== undefined && (
-            <span className="flex items-center gap-1 text-xs text-subtle">
-              <Icon className="h-3 w-3">{icons.star}</Icon>
-              {ride.rating.toFixed(1)}
+          {ride.ratingCount !== undefined && (
+            <span className="mt-0.5">
+              <StarAverage average={ride.rating} count={ride.ratingCount} />
             </span>
           )}
         </div>
