@@ -16,8 +16,16 @@ export default defineConfig(({ mode }) => {
           target: env.API_TARGET || 'http://127.0.0.1:8000',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
-          headers: { 'x-key': env.API_KEY ?? '' },
+                  headers: { 'x-key': env.API_KEY ?? '' },
         },
+      },
+    },
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.ts'],
+      coverage: {
+        include: ['src/**/*.{ts,tsx}'],
+        exclude: ['src/test/**', 'src/**/*.test.{ts,tsx}', 'src/main.tsx'],
       },
     },
   }
