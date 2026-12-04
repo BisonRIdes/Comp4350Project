@@ -1,0 +1,54 @@
+import { render } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { onTestFinished, vi } from 'vitest'
+import { saveSession, type CurrentUser } from '../lib/auth'
+
+export function jsonResponse(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+type Answer = Response | ((init?: RequestInit) => Response | Promise<Response>)
+
+// Stubs fetch and answers by 'METHOD url', e.g. { 'GET /api/rides': jsonResponse(200, []) }.
+// A key without a query string also matches that URL with any query string.
+// An unexpected request rejects (so the caller sees it) and also fails the test, because app code
+// often catches fetch errors and would otherwise hide it.
+export function mockFetch(routes: Record<string, Answer>) {
+  const unexpected: string[] = []
+  onTestFinished(() => {
+    if (unexpected.length) throw new Error(`Unexpected fetch: ${unexpected.join(', ')}`)
+  })
+
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? 'GET'} ${url}`
+    const answer = routes[key] ?? routes[key.split('?')[0]]
+    if (!answer) {
+      unexpected.push(key)
+      throw new Error(`Unexpected fetch: ${key}`)
+    }
+    // Clone so the same route can be answered more than once (a Response body can only be read once).
+    return typeof answer === 'function' ? answer(init) : answer.clone()
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+// Renders ui at `route` inside a Route with `path`, so useParams works, e.g.
+// renderWithRouter(<RideDetailsPage />, { path: '/rides/:rideId', route: '/rides/r1' }).
+export function renderWithRouter(ui: ReactElement, { path = '/', route = path }: { path?: string; route?: string } = {}) {
+  return render(
+    <MemoryRouter initialEntries={[route]}>
+      <Routes>
+        <Route path={path} element={ui} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+export const testUser: CurrentUser = { id: 'u1', username: 'bison', email: 'bison@myumanitoba.ca', is_driver: false }
+
+export function signIn(user: CurrentUser = testUser) {
+  saveSession('test-token', user)
+  return user
+}

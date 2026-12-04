@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
           target: env.API_TARGET || 'http://127.0.0.1:8000',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
-                  headers: { 'x-key': env.API_KEY ?? '' },
+          headers: { 'x-key': env.API_KEY ?? '' },
         },
       },
     },
