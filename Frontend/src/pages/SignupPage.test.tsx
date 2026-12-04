@@ -81,4 +81,30 @@ describe('SignupPage', () => {
     await fillForm()
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't reach the server.")
   })
+
+  it("shows the server's message for other errors", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: [{ loc: ['body', 'username'], msg: 'is taken' }] }), { status: 422 }),
+      ),
+    )
+    renderPage()
+    await fillForm()
+    expect(await screen.findByRole('alert')).toHaveTextContent('username: is taken')
+  })
+
+  it('trims the username and disables the button while sending', async () => {
+    let answer!: (response: Response) => void
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+
+    await fillForm({ username: '  bison  ' })
+
+    expect(screen.getByRole('button', { name: /creating account/i })).toBeDisabled()
+    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string).username).toBe('bison')
+    answer(new Response('{}', { status: 201 }))
+    expect(await screen.findByText('Check your email')).toBeInTheDocument()
+  })
 })
