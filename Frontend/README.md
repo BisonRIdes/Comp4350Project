@@ -1,18 +1,72 @@
 # BisonRides Frontend
 
-## Running the frontend
+React + TypeScript app built with Vite. Everything below runs from the `Frontend` folder.
 
-Requires [Node.js](https://nodejs.org/) 20.19+ or 22.12+.
+## 1. Prerequisites
 
-From the `Frontend` folder:
+- [Node.js](https://nodejs.org/) 20.19+ or 22.12+ (check with `node -v`)
+- The backend's API key (ask the team), unless you also run the backend yourself
+
+## 2. Install
 
 ```bash
-cp .env.example .env.local   # then set API_KEY (ask the team)
+cd Frontend
 npm install
+```
+
+## 3. Configure
+
+```bash
+cp .env.example .env.local
+```
+
+Then fill in `.env.local` (it's gitignored, never commit it):
+
+| Variable | What it does |
+|----------|--------------|
+| `API_TARGET` | Backend that `/api` requests go to. Defaults to the deployed API (`https://bisonrides-api.onrender.com`). Use `http://127.0.0.1:8000` for a local backend. |
+| `API_KEY` | Backend API key, sent as the `x-key` header. Must match the backend you point at. |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | Stripe publishable key (`pk_test_...`). Optional: leave empty to hide payments. |
+
+The browser never sees `API_KEY`: the Vite dev server proxies `/api/*` to `API_TARGET` and adds the key (see `vite.config.ts`). Restart `npm run dev` after editing `.env.local`.
+
+### Using a local backend
+
+Follow [backend/README.md](../backend/README.md) to start it with `uvicorn main:app --reload`, then set `API_TARGET=http://127.0.0.1:8000` and `API_KEY` to the value in `backend/.env`. Without `RESEND_API_KEY` the backend prints verification links in its terminal instead of emailing them, so you can sign up with any `@myumanitoba.ca` address.
+
+## 4. Run
+
+```bash
 npm run dev
 ```
 
-## TODO: Maps and address search
+Open http://localhost:5173.
+
+## Scripts
+
+| Command | What it does |
+|---------|--------------|
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Type-check and build to `dist/` |
+| `npm run preview` | Serve the built `dist/` locally |
+| `npm run lint` | Lint with oxlint |
+| `npm test` | Run the tests once (Vitest + Testing Library, jsdom) |
+| `npm run test:watch` | Re-run tests on change |
+| `npm run coverage` | Tests with a coverage report |
+
+Tests sit next to the code they test (`*.test.ts(x)`); shared setup is in `src/test/setup.ts`.
+
+## Deployment (Vercel)
+
+`vercel.json` sends `/api/*` to the function in `api/proxy.ts`, which does the dev proxy's job in production, and every other path to `index.html`. Set these in Vercel → Settings → Environment Variables (Production and Preview):
+
+- `API_URL`: the backend's base URL, e.g. `https://bisonrides-api.onrender.com`
+- `API_KEY`: the backend's API key
+- `VITE_STRIPE_PUBLISHABLE_KEY`: optional, as above
+
+Note the name difference: locally it's `API_TARGET`, on Vercel it's `API_URL`.
+
+## Notes: maps and address search (open TODO)
 
 ### What's done in the frontend
 
