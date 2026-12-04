@@ -1,7 +1,8 @@
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { onTestFinished, vi } from 'vitest'
+import { expect, onTestFinished, vi } from 'vitest'
+import { ApiError } from '../lib/api'
 import { saveSession, type CurrentUser } from '../lib/auth'
 
 export function jsonResponse(status: number, body: unknown) {
@@ -51,4 +52,11 @@ export const testUser: CurrentUser = { id: 'u1', username: 'bison', email: 'biso
 export function signIn(user: CurrentUser = testUser) {
   saveSession('test-token', user)
   return user
+}
+
+// Checks that a request helper rejected with an ApiError carrying the server's status and message.
+export async function expectApiError(promise: Promise<unknown>, status: number, message: string) {
+  const error = await promise.then(() => null, (e: unknown) => e)
+  expect(error).toBeInstanceOf(ApiError)
+  expect(error).toMatchObject({ status, message })
 }
