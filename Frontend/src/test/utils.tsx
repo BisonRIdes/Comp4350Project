@@ -1,4 +1,5 @@
 import { render } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { expect, onTestFinished, vi } from 'vitest'
@@ -101,4 +102,16 @@ export function stubUpdates(overrides: Partial<UpdatesState> = {}): UpdatesState
 // A renderHook wrapper that provides `updates` (change it and rerender to simulate a new poll).
 export function updatesWrapper(get: () => UpdatesState) {
   return ({ children }: { children: ReactNode }) => <UpdatesContext value={get()}>{children}</UpdatesContext>
+}
+
+// Fake timers that work with userEvent. Testing Library waits on a setTimeout(0) after each event and only
+// moves fake clocks for a global `jest`, so without this shim every userEvent call hangs. Real timers
+// come back when the test ends.
+export function fakeTimersUser() {
+  vi.useFakeTimers()
+  vi.stubGlobal('jest', { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 }
