@@ -14,6 +14,10 @@ class IntersectionObserverStub {
 }
 globalThis.IntersectionObserver ??= IntersectionObserverStub as unknown as typeof IntersectionObserver
 
+// Testing Library only sets this from a global beforeAll, and Vitest globals are off here. Without it
+// React never warns about state updates outside act(), so tests could miss late, unawaited updates.
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 // Each test starts with an empty page, empty storage and no leftover mocks.
 afterEach(() => {
   cleanup()

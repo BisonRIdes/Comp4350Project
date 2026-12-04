@@ -1,8 +1,9 @@
 import { render } from '@testing-library/react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { expect, onTestFinished, vi } from 'vitest'
 import { ApiError } from '../lib/api'
+import { UpdatesContext, type UpdatesState } from '../hooks/useUpdates'
 import { saveSession, type CurrentUser } from '../lib/auth'
 
 export function jsonResponse(status: number, body: unknown) {
@@ -59,4 +60,45 @@ export async function expectApiError(promise: Promise<unknown>, status: number, 
   const error = await promise.then(() => null, (e: unknown) => e)
   expect(error).toBeInstanceOf(ApiError)
   expect(error).toMatchObject({ status, message })
+}
+
+// Fails the test if anything logs to console.error, e.g. React's act() warnings. Call at the start of a test.
+export function failOnConsoleError() {
+  const errors: unknown[][] = []
+  vi.spyOn(console, 'error').mockImplementation((...args) => errors.push(args))
+  onTestFinished(() => {
+    if (errors.length) throw new Error(`console.error was called:\n${errors.map((args) => args.join(' ')).join('\n')}`)
+  })
+}
+
+// A promise the test resolves or rejects later, e.g. to answer a request after the hook unmounted.
+export function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+// A stand-in for UpdatesProvider, so hooks that call useUpdates() need no polling or login.
+export function stubUpdates(overrides: Partial<UpdatesState> = {}): UpdatesState {
+  return {
+    pendingRequests: [],
+    requestUpdates: [],
+    unreadDecisions: [],
+    newDecisionIds: [],
+    loading: false,
+    error: '',
+    refresh: vi.fn().mockResolvedValue(undefined),
+    markDecisionsSeen: vi.fn(),
+    clearNewDecisions: vi.fn(),
+    ...overrides,
+  }
+}
+
+// A renderHook wrapper that provides `updates` (change it and rerender to simulate a new poll).
+export function updatesWrapper(get: () => UpdatesState) {
+  return ({ children }: { children: ReactNode }) => <UpdatesContext value={get()}>{children}</UpdatesContext>
 }
