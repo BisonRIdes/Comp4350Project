@@ -1,11 +1,12 @@
 import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement, ReactNode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, parsePath, Route, Routes } from 'react-router'
 import { expect, onTestFinished, vi } from 'vitest'
 import { ApiError } from '../lib/api'
 import { UpdatesContext, type UpdatesState } from '../hooks/useUpdates'
 import { saveSession, type CurrentUser } from '../lib/auth'
+import { Landed } from './stubs'
 
 export function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -114,4 +115,22 @@ export function fakeTimersUser() {
     vi.useRealTimers()
   })
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+}
+
+// Renders a page at `route` inside a Route with `path`, with stub updates (for DashboardNavbar) and a
+// catch-all route that prints "Now at <path>" once the page navigates elsewhere.
+export function renderPage(
+  ui: ReactElement,
+  { path = '/', route = path, state, updates = stubUpdates() }: { path?: string; route?: string; state?: unknown; updates?: UpdatesState } = {},
+) {
+  return render(
+    <UpdatesContext value={updates}>
+      <MemoryRouter initialEntries={[{ ...parsePath(route), state }]}>
+        <Routes>
+          <Route path={path} element={ui} />
+          <Route path="*" element={<Landed />} />
+        </Routes>
+      </MemoryRouter>
+    </UpdatesContext>,
+  )
 }
