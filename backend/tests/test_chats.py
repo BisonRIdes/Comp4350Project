@@ -104,6 +104,20 @@ async def test_registered_rider_can_create_private_chat_with_driver():
     assert all(item["id"] != chat["id"] for item in other_rider_chats.json())
 
 
+async def test_driver_must_specify_rider_when_creating_personal_chat():
+    driver_id = await make_user("driver", True)
+    ride_id = await make_ride(driver_id)
+
+    response = client.post(
+        f"/rides/{ride_id}/chats/personal",
+        json={},
+        headers=auth(driver_id),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Driver must specify a rider_id"
+
+
 async def test_each_rider_gets_a_separate_personal_chat_with_driver():
     driver_id = await make_user("driver", True)
     rider_id = await make_user("rider")
@@ -146,6 +160,9 @@ async def test_each_rider_gets_a_separate_personal_chat_with_driver():
         rider_chat["id"],
         other_rider_chat["id"],
     }
+    ride = client.get(f"/rides/{ride_id}", headers=auth(driver_id)).json()
+    assert all(chat["origin_point"] == ride["origin_point"] for chat in driver_chats)
+    assert all(chat["departure_time"] == ride["departure_time"] for chat in driver_chats)
 
 
 @pytest.mark.parametrize("kind", ["personal", "group"])
@@ -433,7 +450,7 @@ async def test_send_chat_message_rejects_excess_message_limit():
     chat = client.post(f"/rides/{ride_id}/chats/group", headers=auth(driver_id)).json()
 
     characters = string.ascii_letters + string.digits
-    large_message = "".join(random.choices(characters, k=MESSAGE_LENGTH + 1))
+    large_message = "".join(random.choices(characters, k=MESSAGE_LENGTH + 2))
 
     response = client.post(
         f"/chats/{chat['id']}/messages",
@@ -442,6 +459,7 @@ async def test_send_chat_message_rejects_excess_message_limit():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"] == "Message is too long"
 
 
 async def test_nonparticipant_cannot_send_or_list_chat_messages():
