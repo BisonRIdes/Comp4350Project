@@ -99,4 +99,4 @@ Once that's done, the frontend shows the saved address automatically. Then `src/
 
 **Later: destinations other than campus.** If rides should be able to go somewhere other than campus, the backend needs a `destination_point` (same GeoJSON format as `origin_point`) and a `destination_label`, saved the same way as above and returned in `RideOut`. The frontend already reads `destination_point` if it's there and searches by it. Post Ride would then also get a "Going to" address field like "Leaving from".
 
-**Later:** `destination_label` is sent the same way and is also ignored for now. Real driving routes, distances and arrival times, instead of the straight dashed line, will come from OpenRouteService through the backend.
+**Later:** `destination_label` is sent the same way and is also ignored for now. Driving routes are drawn in the frontend (see **Driving routes** above).
