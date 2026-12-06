@@ -28,7 +28,15 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   )
 }
 
-function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
+function ChatPanel({
+  chat,
+  userId,
+  onChatCreated,
+}: {
+  chat: Chat
+  userId: string
+  onChatCreated: () => void
+}) {
   const navigate = useNavigate()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
@@ -134,6 +142,11 @@ function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
     setError('')
     try {
       const personal = await createPersonalChat(chat.ride_id, riderId)
+
+      // Refresh the conversations list
+      onChatCreated()
+
+      // Navigate to the newly created private chat
       navigate(`/messages/${encodeURIComponent(personal.id)}`)
     } catch (error_) {
       setError(messageError(error_))
@@ -228,19 +241,19 @@ export default function MessagesPage() {
   const { chatId } = useParams()
   const user = getUser()
   const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<{ chatId: string | undefined; attempt: number; chats: Chat[]; error: string } | null>(null)
+  const [result, setResult] = useState<{ attempt: number; chats: Chat[]; error: string } | null>(null)
 
   useEffect(() => {
     let active = true
     fetchChats().then((items) => {
-      if (active) setResult({ chatId, attempt, chats: items, error: '' })
+      if (active) setResult({ attempt, chats: items, error: '' })
     }).catch((error_: unknown) => {
-      if (active) setResult({ chatId, attempt, chats: [], error: messageError(error_) })
+      if (active) setResult({ attempt, chats: [], error: messageError(error_) })
     })
     return () => { active = false }
-  }, [chatId, attempt])
+  }, [attempt])
 
-  const current = result && result.chatId === chatId && result.attempt === attempt ? result : null
+  const current = result && result.attempt === attempt ? result : null
   const chats = current?.chats ?? []
   const error = current?.error ?? ''
   const loading = !current
@@ -290,11 +303,23 @@ export default function MessagesPage() {
               )}
             </section>
             {chatId ? (
-              selected && user ? <ChatPanel key={selected.id} chat={selected} userId={user.id} /> : (
-                <p role="alert" className="rounded-3xl bg-mist p-6 text-subtle">This chat is unavailable or you no longer have access. <Link to="/messages" className="underline">Back to conversations</Link></p>
+              selected && user ? (
+                <ChatPanel
+                  key={selected.id}
+                  chat={selected}
+                  userId={user.id}
+                  onChatCreated={() => setAttempt((value) => value + 1)}
+                />
+              ) : (
+                <p role="alert" className="rounded-3xl bg-mist p-6 text-subtle">
+                  This chat is unavailable or you no longer have access.
+                  <Link to="/messages" className="underline">Back to conversations</Link>
+                </p>
               )
             ) : (
-              <p className="hidden rounded-3xl bg-mist p-6 text-subtle md:block">Choose a conversation to view messages.</p>
+              <p className="hidden rounded-3xl bg-mist p-6 text-subtle">
+                Choose a conversation to view messages.
+              </p>
             )}
           </div>
         )}
