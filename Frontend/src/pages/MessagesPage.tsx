@@ -187,7 +187,7 @@ function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
             </button>
           )}
           {messages.length === 0 && !error && !refreshError && <p className="py-10 text-center text-sm text-subtle">No messages yet. Say hello!</p>}
-          {messages.map((message) => {
+          {!unavailable && messages.map((message) => {
             const own = message.sender_id === userId
             return (
               <div key={message.id} className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
