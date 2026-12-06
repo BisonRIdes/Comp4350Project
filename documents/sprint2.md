@@ -75,7 +75,7 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 **Continuous deployment**
 
 - **Backend (Render).** Merging into `dev` runs the checks above, then `deploy-backend` tells Render to build and deploy that commit. Render's own auto-deploy is off, so nothing reaches Render without passing CI. The job is tied to a GitHub `render` environment, so each deploy shows in the repo's Deployments list with a link to the live `/docs`.
-- **Frontend (Vercel).** Vercel's Git integration builds and deploys the `Frontend` folder from `main` on every push.
+- **Frontend (Vercel).** Vercel's Git integration builds and deploys the `Frontend` folder from `dev` on every push.
 
 **How we know a deploy worked or failed**
 
