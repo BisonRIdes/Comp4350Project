@@ -7,6 +7,7 @@ from database import get_db
 from models import Ride, RideRequest
 from schemas import UpdatesOut
 from util.auth import CurrentUser
+from util.ratings import pending_ratings
 from util.request_details import request_details_query
 
 router = APIRouter(prefix="/updates", tags=["updates"])
@@ -30,8 +31,13 @@ async def get_updates(
         )
     )
 
+    # people from rides that have left that this user hasn't rated yet, for the menu badge;
+    # the same list as GET /ratings/pending, so the badge and that page always agree
+    to_rate = await pending_ratings(user.id, db)
+
     # each row has the request plus names and ride details, read by attribute like a model
     return UpdatesOut(
         pending_requests=pending.all(),
         request_updates=answered.all(),
+        ratings_to_rate=len(to_rate),
     )
