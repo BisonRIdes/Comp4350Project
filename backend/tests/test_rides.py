@@ -380,6 +380,8 @@ async def test_edit_ride_rejects_null(field):
     response = client.patch(f"/rides/{ride_id}", json={field: None}, headers=auth(driver_id))
 
     assert response.status_code == 422
+
+
 @pytest.fixture
 def change_emails(monkeypatch):
     """Replaces the "ride changed" email, to check who would have got one."""
