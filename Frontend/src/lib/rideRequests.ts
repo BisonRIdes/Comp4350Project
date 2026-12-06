@@ -27,6 +27,8 @@ export type Updates = {
   pending_requests: RideRequestDetails[]
   // This user's requests that were accepted or declined (rider view).
   request_updates: RideRequestDetails[]
+  // People from rides that have left that this user hasn't rated yet (the length of GET /ratings/pending).
+  ratings_to_rate: number
 }
 
 // The logged-in user asks for a seat on a ride, picked up at detourPoint.

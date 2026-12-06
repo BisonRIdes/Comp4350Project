@@ -10,6 +10,8 @@ export type UpdatesState = {
   unreadDecisions: RideRequestDetails[]
   // Request ids that were unread when the user opened notifications, labelled "new" until they leave.
   newDecisionIds: string[]
+  // People from rides that have left that the user hasn't rated yet. Shown on the account menu.
+  ratingsToRate: number
   loading: boolean
   error: string
   // Check now instead of waiting for the next poll, e.g. right after accepting a request.
