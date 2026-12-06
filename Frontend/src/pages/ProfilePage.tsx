@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { DashboardNavbar } from '../components/DashboardNavbar'
+import { RatingSummary } from '../components/RatingSummary'
 import { TextField } from '../components/TextField'
 import { readError } from '../lib/api'
 import {
@@ -16,9 +17,6 @@ import { updateProfile, type ProfileChanges } from '../lib/users'
 import { errorNotice, headingClass, primaryButton, secondaryButton } from '../styles'
 
 type Errors = { username?: string; currentPassword?: string; newPassword?: string }
-import { RatingSummary } from '../components/RatingSummary'
-import { getUser, logout } from '../lib/auth'
-import { headingClass, secondaryButton } from '../styles'
 
 export default function ProfilePage() {
   const navigate = useNavigate()

@@ -1,9 +1,12 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getUser } from '../lib/auth'
 import { deferred, jsonResponse, mockFetch, renderPage, signIn, testUser } from '../test/utils'
 import ProfilePage from './ProfilePage'
+
+// Ratings are fetched and tested in RatingSummary's own tests; this page only places it.
+vi.mock('../components/RatingSummary', () => ({ RatingSummary: () => <p>Ratings for you</p> }))
 
 const PATCH = 'PATCH /api/users/me'
 const STRONG = 'NewPass1!'
