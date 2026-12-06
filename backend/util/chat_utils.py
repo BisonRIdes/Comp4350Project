@@ -1,6 +1,6 @@
 import base64
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import HTTPException, Response
@@ -17,7 +17,7 @@ from schemas import (
     CreatePersonalChatRequest,
     SendMessageRequest,
 )
-from util.constants import MESSAGE_LENGTH
+from util.constants import CHAT_LIFETIME_AFTER_DEPARTURE_HOURS, MESSAGE_LENGTH
 
 
 class PersonalChatBody(CreatePersonalChatRequest):
@@ -30,6 +30,24 @@ class MessageBody(SendMessageRequest):
 
 class ChatType(Chat):
     type: Literal["personal", "group"]
+
+
+def chat_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def chat_expired(ride: Ride, now: datetime | None = None) -> bool:
+    departure = ride.departure_time
+    if departure.tzinfo is None:
+        departure = departure.replace(tzinfo=UTC)
+    return (now if now is not None else chat_now()) >= departure + timedelta(
+        hours=CHAT_LIFETIME_AFTER_DEPARTURE_HOURS
+    )
+
+
+def require_active_chat(ride: Ride) -> None:
+    if chat_expired(ride):
+        raise HTTPException(status_code=403, detail="This chat expired 48 hours after departure.")
 
 
 async def get_ride(db: AsyncSession, ride_id: str) -> Ride:
@@ -77,6 +95,7 @@ async def accessible_chat(db: AsyncSession, chat_id: str, user_id: str) -> ChatR
     ride = await get_ride(db, chat.ride_id)
     if user_id not in await participants(db, chat, ride):
         raise HTTPException(status_code=403, detail="You cannot access this chat")
+    require_active_chat(ride)
     return chat
 
 
