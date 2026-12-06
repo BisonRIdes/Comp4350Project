@@ -5,8 +5,8 @@ export type Chat = {
   ride_id: string
   type: 'personal' | 'group'
   participants: { id: string; username: string }[]
-  origin_point?: { type: string; coordinates: [number, number] }
-  departure_time?: string
+  origin_point?: { type: 'Point'; coordinates: [number, number] } | null
+  departure_time?: string | null
 }
 
 export type ChatMessage = {

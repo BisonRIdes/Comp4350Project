@@ -352,6 +352,28 @@ async def test_list_chats_only_returns_chats_for_current_participants():
     assert outsider_chats.json() == []
 
 
+@pytest.mark.parametrize("kind", ["personal", "group"])
+async def test_chat_responses_include_current_ride_details(kind):
+    driver_id = await make_user("driver", True)
+    rider_id = await make_user("rider")
+    ride_id = await make_ride(driver_id)
+    await make_registration(ride_id, rider_id)
+    path = f"/rides/{ride_id}/chats/{kind}"
+    body = {"rider_id": rider_id} if kind == "personal" else None
+    expected_ride = client.get(f"/rides/{ride_id}", headers=auth(driver_id)).json()
+
+    created = client.post(path, json=body, headers=auth(driver_id))
+    reused = client.post(path, json=body, headers=auth(driver_id))
+    listed = client.get("/chats", headers=auth(rider_id))
+
+    assert created.status_code == 201
+    assert reused.status_code == 200
+    assert listed.status_code == 200
+    for chat in (created.json(), reused.json(), listed.json()[0]):
+        assert chat["origin_point"] == expected_ride["origin_point"]
+        assert chat["departure_time"] == expected_ride["departure_time"]
+
+
 async def test_list_chats_returns_current_participant_usernames():
     driver_id = await make_user("driver", True)
     rider_id = await make_user("rider")
