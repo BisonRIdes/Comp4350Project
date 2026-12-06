@@ -104,6 +104,9 @@ Only University of Manitoba students can use the app:
 
 Locally, without `RESEND_API_KEY`, no email is sent: the link is printed in the terminal running `uvicorn`, so you can open it yourself. In `/docs`, click **Authorize** and fill in both the API key and the token from `/auth/login`.
 
+## Ride chats
+Group and personal chats remain available to current participants until exactly 48 hours after the ride's departure time. After that, they no longer appear in chat lists and cannot be opened, read, or used to send messages. Changing the departure time changes the deadline. This access policy does not delete stored chats or messages. A rider who leaves a ride still loses access immediately.
+
 ## Payments (Stripe test mode)
 Riders pay for a seat by card once the driver accepts their request:
 
