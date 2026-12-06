@@ -1,5 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { DashboardNavbar } from '../components/DashboardNavbar'
+import { Icon } from '../components/Icon'
+import { icons } from '../components/icons'
 import { IncomingRequestCard } from '../components/IncomingRequestCard'
 import { RequestUpdateCard } from '../components/RequestUpdateCard'
 import { useUpdates } from '../hooks/useUpdates'
@@ -34,6 +37,8 @@ export default function NotificationsPage() {
     error,
     markDecisionsSeen,
     clearNewDecisions,
+    // One line however many there are, so reminders don't crowd out requests. Hidden if none.
+    ratingsToRate: toRate,
   } = useUpdates()
   const isDriver = getUser()?.is_driver ?? false
 
@@ -63,6 +68,19 @@ export default function NotificationsPage() {
         {error && (
           <p role="alert" className={`${errorNotice} mt-8`}>
             {error}
+          </p>
+        )}
+
+        {toRate > 0 && (
+          <p className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-mist px-4 py-3.5 text-[15px] sm:px-5">
+            <Icon className="h-5 w-5 shrink-0">{icons.star}</Icon>
+            <span className="flex-1">
+              You have <strong className="font-semibold">{toRate} {toRate === 1 ? 'person' : 'people'} to rate</strong> from
+              recent rides.
+            </span>
+            <Link to="/ratings" className="text-sm font-semibold text-ink underline-offset-4 hover:underline">
+              Rate now →
+            </Link>
           </p>
         )}
 

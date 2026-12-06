@@ -160,6 +160,8 @@ class UpdatesOut(BaseModel):
 
     pending_requests: list[RideRequestDetailsOut]
     request_updates: list[RideRequestDetailsOut]
+    # people from rides that have left that this user hasn't rated yet (GET /ratings/pending)
+    ratings_to_rate: int
 
 
 class SaveRatingBody(BaseModel):
@@ -197,6 +199,20 @@ class RatingOut(BaseModel):
     updated_at: datetime
 
 
+class RateablePersonOut(BaseModel):
+    """Someone the logged-in user can rate on a ride, and how they've rated them so far.
+
+    Only the user id, username and role: never their email or other people's ratings of them.
+    """
+
+    user_id: str
+    username: str
+    # their role on the ride
+    role: RatingRole
+    # the logged-in user's own rating of them on this ride, or None if not rated yet
+    my_rating: RatingOut | None
+
+
 class PendingRatingOut(BaseModel):
     """Someone the logged-in user shared a ride with and hasn't rated yet."""
 
@@ -206,6 +222,8 @@ class PendingRatingOut(BaseModel):
     username: str
     # their role on that ride
     role: RatingRole
+    # the logged-in user's own role on that ride ("You drove" or "You rode")
+    your_role: RatingRole
 
 
 class RatingComment(BaseModel):

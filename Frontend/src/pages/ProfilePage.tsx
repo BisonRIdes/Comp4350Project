@@ -16,6 +16,9 @@ import { updateProfile, type ProfileChanges } from '../lib/users'
 import { errorNotice, headingClass, primaryButton, secondaryButton } from '../styles'
 
 type Errors = { username?: string; currentPassword?: string; newPassword?: string }
+import { RatingSummary } from '../components/RatingSummary'
+import { getUser, logout } from '../lib/auth'
+import { headingClass, secondaryButton } from '../styles'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
@@ -195,6 +198,8 @@ export default function ProfilePage() {
             )}
           </div>
         </form>
+
+        {user && <RatingSummary userId={user.id} className="mt-12" />}
 
         <button type="button" onClick={signOut} className={`${secondaryButton} mt-8`}>
           Sign out

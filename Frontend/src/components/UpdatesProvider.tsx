@@ -11,7 +11,7 @@ type Result = { userId: string; updates: Updates; error: string }
 // Request ids that belong to one user, for the same reason.
 type UserIds = { userId: string; ids: string[] }
 
-const noUpdates: Updates = { pending_requests: [], request_updates: [] }
+const noUpdates: Updates = { pending_requests: [], request_updates: [], ratings_to_rate: 0 }
 
 // Checks GET /updates every few seconds while someone is signed in. Every page shares this one poll.
 export function UpdatesProvider({ children }: { children: ReactNode }) {
@@ -92,6 +92,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
     requestUpdates,
     unreadDecisions,
     newDecisionIds: justSeen && justSeen.userId === userId ? justSeen.ids : [],
+    ratingsToRate: current?.updates.ratings_to_rate ?? 0,
     loading: Boolean(userId) && !current,
     error: current?.error ?? '',
     refresh,

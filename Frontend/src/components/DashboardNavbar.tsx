@@ -20,8 +20,10 @@ export function DashboardNavbar() {
   const user = getUser()
   // Shown on the Notifications link from any page: requests waiting on the driver, plus answers
   // the rider hasn't read.
-  const { pendingRequests, unreadDecisions } = useUpdates()
+  const { pendingRequests, unreadDecisions, ratingsToRate } = useUpdates()
   const notificationCount = pendingRequests.length + unreadDecisions.length
+  // People to rate from rides that have left. Shown in ink, not red: it can wait, unlike requests.
+  const toRateLabel = `${ratingsToRate} ${ratingsToRate === 1 ? 'person' : 'people'} to rate`
 
   // Close the profile menu on an outside click or Escape.
   useEffect(() => {
@@ -80,12 +82,20 @@ export function DashboardNavbar() {
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
-              aria-label="Account menu"
+              aria-label={ratingsToRate > 0 ? `Account menu, ${toRateLabel}` : 'Account menu'}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-mist text-ink ring-1 ring-black/10 transition duration-300 ease-smooth hover:ring-black/30"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full bg-mist text-ink ring-1 ring-black/10 transition duration-300 ease-smooth hover:ring-black/30"
             >
               <Icon className="h-[18px] w-[18px]">{icons.user}</Icon>
+              {ratingsToRate > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1.5 -top-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[11px] font-semibold text-white ring-2 ring-white"
+                >
+                  {ratingsToRate}
+                </span>
+              )}
             </button>
 
             {menuOpen && (
@@ -114,6 +124,20 @@ export function DashboardNavbar() {
                   className="block rounded-xl px-3 py-2 text-ink transition-colors duration-300 hover:bg-mist"
                 >
                   Request history
+                </Link>
+                <Link
+                  to="/ratings"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center justify-between rounded-xl px-3 py-2 text-ink transition-colors duration-300 hover:bg-mist"
+                >
+                  Rate your rides
+                  {ratingsToRate > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[11px] font-semibold text-white">
+                      {ratingsToRate}
+                      <span className="sr-only"> {ratingsToRate === 1 ? 'person' : 'people'} to rate</span>
+                    </span>
+                  )}
                 </Link>
                 <button
                   type="button"

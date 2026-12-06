@@ -6,8 +6,11 @@ import { GroupChatButton } from '../components/GroupChatButton'
 import { Icon } from '../components/Icon'
 import { icons } from '../components/icons'
 import { LazyRideMap } from '../components/LazyRideMap'
+import { ProfileName } from '../components/ProfileDialog'
+import { RateOnRide } from '../components/RateOnRide'
 import type { Pickup, Ride } from '../components/RideCard'
 import { RequestStatusBadge } from '../components/RequestStatusBadge'
+import { StarAverage } from '../components/StarDisplay'
 import { RequestStatus } from '../constants'
 import { useMyRequestForRide } from '../hooks/useMyRequestForRide'
 import { usePickups } from '../hooks/usePickups'
@@ -36,7 +39,14 @@ function RideSummary({ ride, acceptedCount = 0, heading }: { ride: Ride; accepte
       {heading && <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-subtle">{heading}</p>}
       <p className="text-[17px] font-semibold tracking-tight">{routeLabel(ride)}</p>
       <p className="mt-0.5 text-sm text-subtle">{formatDeparture(ride.departure)}</p>
-      {ride.driver && <p className="mt-0.5 text-sm text-subtle">Driven by {ride.driver}</p>}
+      {ride.driver && (
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-subtle">
+          <span>
+            Driven by <ProfileName userId={ride.driverId} username={ride.driver} role="driver" />
+          </span>
+          {ride.ratingCount !== undefined && <StarAverage average={ride.rating} count={ride.ratingCount} />}
+        </p>
+      )}
       <p className="mt-5 border-t border-black/10 pt-5 text-sm text-subtle">
         {ride.seatsLeft === 0 ? 'Full' : `${ride.seatsLeft} ${ride.seatsLeft === 1 ? 'seat' : 'seats'} left`}
         {ride.price !== undefined && ` · $${ride.price.toFixed(2)} per seat`}
@@ -194,7 +204,19 @@ function RequestSeat({ rideId, full }: { rideId: string; full: boolean }) {
           <RequestStatusBadge status={status} />
           {statusMessages[status]}
         </p>
-        {status === RequestStatus.Accepted && <GroupChatButton rideId={rideId} />}
+        {status === RequestStatus.Accepted && (
+          <>
+            <GroupChatButton rideId={rideId} />
+            {/* Rating opens once accepted, so a rider can rate before, during or after the trip. */}
+            <RateOnRide
+              rideId={rideId}
+              title="Rate people on this ride"
+              description="Rate your driver and the other riders any time after you're accepted. You can change a rating later."
+              emptyMessage="There's no one to rate on this ride."
+              className="mt-12"
+            />
+          </>
+        )}
       </>
     )
   }
