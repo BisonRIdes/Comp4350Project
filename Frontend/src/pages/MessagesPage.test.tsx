@@ -106,6 +106,42 @@ describe('MessagesPage', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
+    it('hides chats that are no longer returned after Refresh', async () => {
+      let refreshes = 0
+      mockFetch({
+        [CHATS]: () => jsonResponse(200, refreshes++ === 0 ? [groupAsRider, personal] : [groupAsRider]),
+      })
+      renderMessages()
+      await settle()
+
+      expect(screen.getByRole('link', { name: /Personal chat/ })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Refresh' }))
+      await settle()
+
+      expect(screen.getByRole('link', { name: /Ride group/ })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /Personal chat/ })).not.toBeInTheDocument()
+    })
+
+    it('hides an open conversation when it is no longer returned after Refresh', async () => {
+      let visible = true
+      mockFetch({
+        [CHATS]: () => jsonResponse(200, visible ? [personal] : []),
+        'GET /api/chats/p1/messages?limit=100': jsonResponse(200, page([message('m1', sam.id, 'private message')])),
+      })
+      renderMessages('/messages/p1')
+      await settle()
+      await settle()
+      expect(screen.getByText('private message')).toBeInTheDocument()
+
+      visible = false
+      await user.click(screen.getByRole('button', { name: 'Refresh' }))
+      await settle()
+
+      expect(screen.getByRole('alert')).toHaveTextContent('This chat is unavailable or you no longer have access.')
+      expect(screen.queryByRole('region', { name: 'Conversation' })).not.toBeInTheDocument()
+      expect(screen.queryByText('private message')).not.toBeInTheDocument()
+    })
+
     it('says when the chat in the link is not one of the user\'s', async () => {
       mockFetch({ [CHATS]: jsonResponse(200, [personal]) })
       renderMessages('/messages/nope')
