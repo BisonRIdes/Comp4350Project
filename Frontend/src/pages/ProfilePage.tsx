@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
 import { DashboardNavbar } from '../components/DashboardNavbar'
+import { RatingSummary } from '../components/RatingSummary'
 import { getUser, logout } from '../lib/auth'
 import { headingClass, secondaryButton } from '../styles'
 
@@ -36,6 +37,8 @@ export default function ProfilePage() {
             </div>
           ))}
         </dl>
+
+        {user && <RatingSummary userId={user.id} className="mt-12" />}
 
         <button type="button" onClick={signOut} className={`${secondaryButton} mt-8`}>
           Sign out

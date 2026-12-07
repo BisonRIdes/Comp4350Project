@@ -95,7 +95,8 @@ class Payment(Base):
 class Rating(Base):
     """Stars one person on a ride gives another, from the moment the rider is accepted.
 
-    Riders rate the driver and the driver rates each accepted rider. A rating can be changed
+    The driver rates each accepted rider; a rider rates the driver and the other accepted riders
+    on the same ride. ratee_role is the rated person's role on that ride. A rating can be changed
     later, e.g. after the trip itself, so it stays one row per person per ride.
     """
 

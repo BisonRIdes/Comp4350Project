@@ -25,6 +25,52 @@ from util.chat_utils import find_or_create
 from util.constants import MESSAGE_LENGTH
 
 
+@pytest.fixture(autouse=True)
+def chat_clock(monkeypatch):
+    # make_ride uses this departure time; do not make chat tests depend on today's date.
+    monkeypatch.setattr(
+        "util.chat_utils.chat_now", lambda: datetime(2026, 11, 1, 14, 30, tzinfo=UTC)
+    )
+
+
+@pytest.mark.parametrize("kind", ["group", "personal"])
+async def test_chat_expires_48_hours_after_departure(kind, monkeypatch):
+    driver_id = await make_user("driver", True)
+    rider_id = await make_user("rider")
+    ride_id = await make_ride(driver_id)
+    await make_registration(ride_id, rider_id)
+    path = f"/rides/{ride_id}/chats/{kind}"
+    body = {"rider_id": rider_id} if kind == "personal" else None
+    chat = client.post(path, json=body, headers=auth(driver_id)).json()
+    chat_id = chat["id"]
+    deadline = datetime(2026, 11, 3, 14, 30, tzinfo=UTC)
+    now = deadline - timedelta(microseconds=1)
+    monkeypatch.setattr("util.chat_utils.chat_now", lambda: now)
+
+    assert client.post(path, json=body, headers=auth(driver_id)).status_code == 200
+    assert [item["id"] for item in client.get("/chats", headers=auth(rider_id)).json()] == [chat_id]
+    assert client.get(f"/chats/{chat_id}/messages", headers=auth(rider_id)).status_code == 200
+    assert (
+        client.post(
+            f"/chats/{chat_id}/messages", json={"content": "Before expiry"}, headers=auth(rider_id)
+        ).status_code
+        == 201
+    )
+
+    now = deadline
+    assert client.get("/chats", headers=auth(driver_id)).json() == []
+    assert client.get("/chats", headers=auth(rider_id)).json() == []
+    for user_id in (driver_id, rider_id):
+        create = client.post(path, json=body, headers=auth(user_id))
+        read = client.get(f"/chats/{chat_id}/messages", headers=auth(user_id))
+        send = client.post(
+            f"/chats/{chat_id}/messages", json={"content": "After expiry"}, headers=auth(user_id)
+        )
+        for response in (create, read, send):
+            assert response.status_code == 403
+            assert response.json() == {"detail": "This chat expired 48 hours after departure."}
+
+
 async def test_create_personal_chat_and_reuse_existing_chat():
     driver_id = await make_user("driver", True)
     rider_id = await make_user("rider")
@@ -350,6 +396,28 @@ async def test_list_chats_only_returns_chats_for_current_participants():
     assert {chat["id"] for chat in rider_chats.json()} == {group["id"], personal["id"]}
     assert [chat["id"] for chat in other_rider_chats.json()] == [group["id"]]
     assert outsider_chats.json() == []
+
+
+@pytest.mark.parametrize("kind", ["personal", "group"])
+async def test_chat_responses_include_current_ride_details(kind):
+    driver_id = await make_user("driver", True)
+    rider_id = await make_user("rider")
+    ride_id = await make_ride(driver_id)
+    await make_registration(ride_id, rider_id)
+    path = f"/rides/{ride_id}/chats/{kind}"
+    body = {"rider_id": rider_id} if kind == "personal" else None
+    expected_ride = client.get(f"/rides/{ride_id}", headers=auth(driver_id)).json()
+
+    created = client.post(path, json=body, headers=auth(driver_id))
+    reused = client.post(path, json=body, headers=auth(driver_id))
+    listed = client.get("/chats", headers=auth(rider_id))
+
+    assert created.status_code == 201
+    assert reused.status_code == 200
+    assert listed.status_code == 200
+    for chat in (created.json(), reused.json(), listed.json()[0]):
+        assert chat["origin_point"] == expected_ride["origin_point"]
+        assert chat["departure_time"] == expected_ride["departure_time"]
 
 
 async def test_list_chats_returns_current_participant_usernames():
