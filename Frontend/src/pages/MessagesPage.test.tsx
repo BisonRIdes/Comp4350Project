@@ -60,8 +60,12 @@ describe('MessagesPage', () => {
       await settle()
 
       const links = within(screen.getByRole('region', { name: 'Conversations' })).getAllByRole('link')
-      expect(links.map((link) => link.textContent)).toEqual(['Ride groupRide', 'Personal chatRidesam', 'Personal chatRideUnknown participant'])
-      expect(links[1]).toHaveAttribute('href', '/messages/p1')
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(['/messages/c1', '/messages/p1', '/messages/p2'])
+      expect(within(links[0]).getByText('Ride group')).toBeInTheDocument()
+      expect(within(links[1]).getByText('Personal chat')).toBeInTheDocument()
+      expect(within(links[1]).getByText('sam')).toBeInTheDocument()
+      expect(within(links[2]).getByText('Personal chat')).toBeInTheDocument()
+      expect(within(links[2]).getByText('Unknown participant')).toBeInTheDocument()
       expect(screen.getByText('Choose a conversation to view messages.')).toBeInTheDocument()
     })
 
