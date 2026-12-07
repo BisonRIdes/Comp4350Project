@@ -9,7 +9,7 @@
 | Recent CI run | [GitHub Actions run #47736896744](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47736896744) |
 | Code quality and coverage | [SonarCloud](https://sonarcloud.io/project/overview?id=BisonRIdes_Comp4350Project) |
 | Regression testing notes | [`documents/tests.md`](tests.md) |
-| Load test script and report | TODO |
+| Load test script and report | [Load testing section below](#load-testing) |
 | Profiling investigation | [`documents/profiling.md`](profiling.md) |
 | Security analysis | [SonarCloud Screenshot](SonarCloudRun.png) & [Trivy Run](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47732487917/job/146344847945#step:3:204) |
 | DockerHub image(s) | [`bisonrides-api`](https://hub.docker.com/r/popple2/bisonrides-api) |
