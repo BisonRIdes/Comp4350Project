@@ -90,6 +90,19 @@ describe('PostRidePage', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('does not post the previous price after a third decimal place is entered', async () => {
+    signIn(driver)
+    const fetchMock = mockFetch({})
+    renderPostRide()
+    await fillForm({ price: '4.99' })
+
+    fireEvent.change(screen.getByLabelText('Price per seat'), { target: { value: '4.999' } })
+    await submit()
+
+    expect(screen.getByText('Please enter a price with up to two decimal places (for example, $5.25).')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('shows what a full car earns', async () => {
     signIn(driver)
     renderPostRide()

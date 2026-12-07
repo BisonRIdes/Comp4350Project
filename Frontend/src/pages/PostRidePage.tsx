@@ -166,6 +166,7 @@ export default function PostRidePage() {
                     setPrice(value)
                     clearError('price')
                   } else if (/^\d+\.\d{3,}$/.test(value)) {
+                    setPrice(value)
                     setErrors((current) => ({ ...current, price: 'Please enter a price with up to two decimal places (for example, $5.25).' }))
                   }
                 }}
