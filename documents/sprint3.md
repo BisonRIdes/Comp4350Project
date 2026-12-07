@@ -9,7 +9,7 @@
 | Recent CI run | [GitHub Actions run #47736896744](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47736896744) |
 | Code quality and coverage | [SonarCloud](https://sonarcloud.io/project/overview?id=BisonRIdes_Comp4350Project) |
 | Regression testing notes | [`documents/tests.md`](tests.md) |
-| Load test script and report | TODO |
+| Load test script and report | [Load testing section below](#load-testing) |
 | Profiling investigation | [`documents/profiling.md`](profiling.md) |
 | Security analysis | [SonarCloud Screenshot](SonarCloudRun.png) & [Trivy Run](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47732487917/job/146344847945#step:3:204) |
 | DockerHub image(s) | [`bisonrides-api`](https://hub.docker.com/r/popple2/bisonrides-api) |
@@ -87,27 +87,49 @@ We still run all tests on every PR, as they only take a few minutes to run and v
  
 ## Load Testing
  
-TODO
+For our load testing, we used JMeter to test against our system.
+
+Here are the files associated with the load test:
+- [`sprint3loadtest.jmx`](JMeterFiles/sprint3loadtest.jmx): JMeter test plan
+- [`test-users.csv`](JMeterFiles/test-users.csv): user data used in load test
+- [`test-rides.csv`](JMeterFiles/test-rides.csv): ride data used in load test
+
+### Notes About Setup
+If you wish to set up and run the load test yourself, first open `sprint3loadtest.jmx` in JMeter. After that, make sure that `filename` is the filepath to `test-users.csv` on the `CSV Test User Data` component, and that `filename` is the filepath to `test-rides.csv` on the `CSV Test Ride Data` component.
  
 **Workload / scenario**
  
-TODO
- 
-**Targets**
- 
-TODO
+The workflow we tested simulates what the load on our app might be like on particularly busy days when there are lots of people looking for rides, like the first day of class for example. Users first login, after which they're brought to the find rides page, browse a couple of rides. Finally, they pick a ride and create a ride request for it which represents the user finding a ride that works for them.
+
+We split this workflow into these modules in JMeter for the threads to call:
+- `User Login`: user logs into the app
+- `View All Rides`: user arrives on dashboard and sees all available rides
+- `View Ride` x2: user looks at a few rides
+- `Request Ride`: user creates a ride request
+
+The user does also delete their ride request at the end, but this is not intended to be  part of the workflow. The purpose of this is to ensure that the user threads can repeat the workflow as many times as needed since one user can only have one ride request per ride, so deleting it ensures the next iteration doesn't get an error.
  
 **Results**
  
-TODO
+For our baseline, we used 20 user threads. After running our test plan, we get an overall average request rate of 5.7 req/sec, or 342 req/min. (If you factor out the requests from `Cancel Ride`, we get 4.6 req/sec = 276 req/min) The total error rate was 0% which is a good sign that our application can handle this baseline. 
+
+Something notable about the results are that the average times for each type of request tended to gradually increase as time went on. For example, early login requests were a lot closer to the minimum, 613ms, than they were later on, which is why the average increased to 1696ms. This could indicate that our system could struggle with a more sustained load rather than a spike of a couple of minutes.
+
+![](JMeterFiles/screenshot-baseline.png)
  
 **Bottleneck / limitation / notable observation**
  
-TODO
+In a subsequent test where the delay between requests made by user threads is reduced (2000ms to 1000ms for `View All Rides` and both `View Rides`), the error rate was slightly above 0%.
+
+![](JMeterFiles/screenshot-limitation.png)
+
+These errors started appearing when the overall req/sec approached 6 req/sec. We can also see that there are some `Request Ride` requests that exceeded 5000ms. Considering these metrics, it's possible that the errors occured due to a limitation in computing power where we host our application. So, if we would want to support more users or improve response time, we should consider hosting our app somewhere with more resources for our app to use.
+
+Additionally, we should also consider possibly optimizing creating ride requests as that request type had a noticeably larger response time on average compared to other request types. Doing so would give us better response time without having to deploy our application somewhere else.
  
 **Conclusion**
  
-TODO
+As seen above, our application successfully meets the baseline as it was able to handle 200+ requests per minute from 20 users without producing an error. However, we should consider where we host our app and optimizing some endpoints if we want it to be able to handle more than 6 req/sec, or about 360 requests per minute.
  
 ## Performance Investigation
  
