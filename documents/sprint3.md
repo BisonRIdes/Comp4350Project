@@ -1,0 +1,229 @@
+# Sprint 3
+ 
+**Quick links**
+ 
+| What | Where |
+| --- | --- |
+| Issues / sprint board | [GitHub Issues](https://github.com/BisonRIdes/Comp4350Project/issues) |
+| CI/CD workflow | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
+| Recent CI run | [GitHub Actions run #47736896744](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47736896744) |
+| Code quality and coverage | [SonarCloud](https://sonarcloud.io/project/overview?id=BisonRIdes_Comp4350Project) |
+| Regression testing notes | [`documents/tests.md`](tests.md) |
+| Load test script and report | TODO |
+| Profiling investigation | [`documents/profiling.md`](profiling.md) |
+| Security analysis | [SonarCloud Screenshot](SonarCloudRun.png) & [Trivy Run](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47732487917/job/146344847945#step:3:204) |
+| DockerHub image(s) | [`bisonrides-api`](https://hub.docker.com/r/popple2/bisonrides-api) |
+| API spec | [`documents/openapi.yaml`](openapi.yaml) |
+| Live API docs | https://bisonrides-api.onrender.com/docs |
+| Live app | [app.bisonrides.me](https://app.bisonrides.me) |
+| Architecture | [Architecture section below](#architecture) |
+| Backend setup | [`backend/README.md`](../backend/README.md) |
+| Frontend setup | [`Frontend/README.md`](../Frontend/README.md) |
+ 
+## Final Project Summary
+ 
+Sprint 3 added many of the features and quality of life improvements that were missing from the site. We added a review system that allows users to rate other users they have had interactions with. We have merged the Find Ride and Map page into a single page where you can do both of these, and now show route previews and handle detours for the riders getting picked up by drivers. Drivers can now hook up their card with Stripe to receive payments from their riders. Profiles can now be edited, and invalid links direct you either to the homepage or the dashboard depending on if you are logged in. Frontend testing has also been added and integrated into the CI/CD pipeline. Our deployment of the backend has been moved to Docker and DockerHub as well.
+ 
+**Added or changed since Sprint 2**
+ 
+- **Ratings.** Drivers and riders can rate each other from the moment a request is accepted, and can change a rating later. Backend: [PR #128](https://github.com/BisonRIdes/Comp4350Project/pull/128) ([issue #122](https://github.com/BisonRIdes/Comp4350Project/issues/122)). Screens: [PR #143](https://github.com/BisonRIdes/Comp4350Project/pull/143) ([issue #138](https://github.com/BisonRIdes/Comp4350Project/issues/138)).
+- **Find a Ride and Map merged into one page** ([PR #130](https://github.com/BisonRIdes/Comp4350Project/pull/130)), with a colour-coded route between two points and a preview of a requested ride ([PR #132](https://github.com/BisonRIdes/Comp4350Project/pull/132)).
+- **Edit profile.** Users can change their username, turn "I drive" on or off, and change their password (`PATCH /users/me`) ([PR #133](https://github.com/BisonRIdes/Comp4350Project/pull/133), [issue #104](https://github.com/BisonRIdes/Comp4350Project/issues/104)).
+- **Driver payouts with Stripe Connect.** Drivers set up payouts on a new Payouts page (Stripe Express onboarding). Seat payments go to the driver's Stripe account, refunds take the money back from it, and riders can only pay once the driver's payouts are active ([PR #134](https://github.com/BisonRIdes/Comp4350Project/pull/134)).
+- **Drivers can cancel rides that have riders.** Paid riders are refunded and everyone who asked to join is emailed. Accepted riders are also emailed when the time or starting point changes. Drivers can't cancel less than 12 hours before departure ([PR #126](https://github.com/BisonRIdes/Comp4350Project/pull/126)).
+- **Unknown URLs show a "Page not found" page** instead of a blank screen. It links to the dashboard when signed in and to the home page otherwise ([PR #147](https://github.com/BisonRIdes/Comp4350Project/pull/147), [issue #96](https://github.com/BisonRIdes/Comp4350Project/issues/96)).
+- **Chat fixes.** Chats show the ride name ([PR #140](https://github.com/BisonRIdes/Comp4350Project/pull/140), [issue #106](https://github.com/BisonRIdes/Comp4350Project/issues/106)). The message page polls every 1 second instead of 15 ([PR #125](https://github.com/BisonRIdes/Comp4350Project/pull/125), [issue #118](https://github.com/BisonRIdes/Comp4350Project/issues/118)).
+- **Login rate limiting.** After 5 failed logins for one email within 15 minutes, `POST /auth/login` returns `429` ([PR #123](https://github.com/BisonRIdes/Comp4350Project/pull/123), [issue #102](https://github.com/BisonRIdes/Comp4350Project/issues/102)).
+- **Frontend tests, run in CI**, using Vitest, React Testing Library and jsdom ([PR #146](https://github.com/BisonRIdes/Comp4350Project/pull/146), [issue #145](https://github.com/BisonRIdes/Comp4350Project/issues/145)). Map component and routing tests are in [PR #150](https://github.com/BisonRIdes/Comp4350Project/pull/150). [PR #154](https://github.com/BisonRIdes/Comp4350Project/pull/154) ([issue #153](https://github.com/BisonRIdes/Comp4350Project/issues/153)) fixed the frontend build and 31 tests that broke when ratings and the tests were merged together.
+- **Missing backend regression tags added** so every backend test is part of the regression suite ([PR #155](https://github.com/BisonRIdes/Comp4350Project/pull/155), [issue #151](https://github.com/BisonRIdes/Comp4350Project/issues/151)).
+- **Backend image published to Docker Hub and deployed from it.** A new `publish-image` CI job pushes the backend image to Docker Hub (`popple2/bisonrides-api`), tagged with the commit SHA plus `dev` or `latest`, and Render deploys that image ([PR #135](https://github.com/BisonRIdes/Comp4350Project/pull/135)).
+- **Profiling investigation** of account creation, with write-up ([PR #137](https://github.com/BisonRIdes/Comp4350Project/pull/137)).
+ 
+The sprint board and closed issues remain the detailed record of completed work.
+ 
+## Testing Status
+ 
+### Unit testing
+ 
+**Backend (unchanged since Sprint 2).** Unit tests use `pytest` with `pytest-asyncio` and live in [`backend/tests/`](../backend/tests/). They cover the Pydantic schemas, the SQLAlchemy models, the login token helpers and the email and Stripe wrappers directly. Outside services are replaced with fakes and mocks (Python's `unittest.mock`, pytest's `monkeypatch`, and a `FakeStripe`), so tests never send real emails or move money. Some tests mock the database session to force failures that are hard to trigger with real requests, such as two people signing up with the same email at once.
+ 
+**Frontend (new in Sprint 3).** The frontend now has an automated test suite using Vitest, React Testing Library and jsdom ([PR #146](https://github.com/BisonRIdes/Comp4350Project/pull/146), [issue #145](https://github.com/BisonRIdes/Comp4350Project/issues/145)). It covers:
+ 
+- **Library code:** the API client, auth, rides, ride requests, chats, places, geocoding, location, ride colours, seen decisions and formatting.
+- **Hooks:** for example `useRides`, `useRide`, `useMyRequests`, `useRespondToRequest`, `usePickups` and `useUpdates`.
+- **Components:** navbars, route guards, the auth layout, form fields, ride and request cards, the address input and others.
+- **Pages:** signup, login, verify, profile, post ride, edit ride, dashboard and others.
+ 
+Map code is covered separately ([PR #150](https://github.com/BisonRIdes/Comp4350Project/pull/150)): the map components, the routing hook and the routing and map helpers. Because jsdom can't draw a real map, `react-leaflet` is replaced with a stand-in that records what the app asks Leaflet to draw. Ratings screens were added with their own components ([PR #143](https://github.com/BisonRIdes/Comp4350Project/pull/143)). The frontend tests live in [`Frontend/src/test`](../Frontend/src/test).
+ 
+### Integration testing
+ 
+**Backend.** Most backend tests call each endpoint through the full app with FastAPI's `TestClient`: routing, validation, the API key and login token, and the ORM. They run against a real throwaway Postgres container started with `testcontainers`, the same database engine we deploy on ([PR #79](https://github.com/BisonRIdes/Comp4350Project/pull/79)). Each test gets a fresh database.
+ 
+**Frontend and backend together.** The frontend and backend are not tested together, and in the future we would add a full suite of end-to-end tests if time allowed.
+ 
+### Regression testing
+We still run all tests on every PR, as they only take a few minutes to run and verify that all the functionality that we have added tests for is being tested.
+ 
+### Coverage evidence
+ 
+- **Report:** A recent backend test run can be found [here](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47732487917/job/146344847941#step:8:36), and here is a screenshot of a recent frontend coverage report: ![FrontendCoverageReport](FrontendCoverageReport.png)
+- **Overall coverage:** Overall backend coverage is 98%. We have continued to write feature PRs with tests included, so we have maintained high coverage as time has gone on. Overall coverage in the frontend is 74%, which is very good when going from 0% in Sprint 2, but could still be improved to cover more of our code and features. 
+ 
+### Sprint 2 gaps: what happened
+ 
+| Gap from Sprint 2 | Outcome (Addressed / Deferred / Changed) | Explanation |
+| --- | --- | --- |
+| The frontend has no automated tests | Addressed | Sprint 2 planned to add frontend tests before the final, and we did. The frontend now has a Vitest, React Testing Library and jsdom suite covering library code, hooks, components and pages ([PR #146](https://github.com/BisonRIdes/Comp4350Project/pull/146)), plus the map components and routing helpers ([PR #150](https://github.com/BisonRIdes/Comp4350Project/pull/150)). It runs in CI. |
+| Nothing tests the frontend and backend together | Deferred | We did not add end-to-end or contract tests. Frontend tests run without the real backend, so a change to what the API expects could still pass CI on both sides. We would add end-to-end tests if we had more time. |
+ 
+### Remaining testing gaps
+ 
+| Gap | Why it exists | Risk |
+| --- | --- | --- |
+| No end-to-end or contract tests between the frontend and backend | Time went into building features and into the frontend tests. | A change to an API request or response can break a page without failing CI. This is the main risk from Sprint 2 and is still open. |
+| Real map rendering is not tested | jsdom can't draw a real map, so tests replace `react-leaflet` with a stand-in that records what the app asks it to draw ([PR #150](https://github.com/BisonRIdes/Comp4350Project/pull/150)). | Tests check what the app asks Leaflet to draw, not what appears on screen. A Leaflet or tile problem in a real browser would not be caught. |
+| Real Stripe is never called in tests | Tests must not depend on Stripe being up or move money. | A change in Stripe's real behaviour won't show up in CI. This includes the new driver payout flow ([PR #134](https://github.com/BisonRIdes/Comp4350Project/pull/134)). |
+ 
+## Load Testing
+ 
+TODO
+ 
+**Workload / scenario**
+ 
+TODO
+ 
+**Targets**
+ 
+TODO
+ 
+**Results**
+ 
+TODO
+ 
+**Bottleneck / limitation / notable observation**
+ 
+TODO
+ 
+**Conclusion**
+ 
+TODO
+ 
+## Performance Investigation
+ 
+See [`documents/profiling.md`](profiling.md)
+ 
+## Security Analysis
+ 
+- **Tool(s):** SonarCloud and Trivy
+- **Where and how it runs:** Runs on every PR and must pass without errors before merging
+- **Current results:** ![Screenshot](SonarCloudRun.png) A screenshot of the results of a recent SonarCloud run.
+[Here](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47732487917/job/146344847945#step:3:204) is a recent Trivy run.
+ 
+**Most significant finding**
+ 
+We have not had any recent detected vulnerabilities, but in the past we had issues with docker quality, such as not locking versions of dependencies. We resolved this in [PR #61](https://github.com/BisonRIdes/Comp4350Project/pull/61) by adding a `requirements.lock` file that has versions pinned to specific hashes.
+
+**Security hardening beyond the scanners**
+
+Neither Trivy nor SonarCloud flagged it, but Sprint 2 listed the lack of rate limiting as a known risk, so we added login rate limiting ([PR #123](https://github.com/BisonRIdes/Comp4350Project/pull/123), [issue #102](https://github.com/BisonRIdes/Comp4350Project/issues/102)). After 5 failed logins for one email within 15 minutes, `POST /auth/login` returns `429` and stops checking passwords for that email until the window passes. This protects against password guessing. A correct login clears the count, email capitalization can't be used to get around the limit, and parallel guesses can't slip past it. We count per email and not per IP because the frontend reaches the backend through the Vercel proxy, so every request has the same IP, and an IP-based limit would lock out every user at once. The new tests are in `backend/tests/test_auth.py`.
+
+This only covers login. Other endpoints are not rate limited, and the failed-login counts are kept in the backend's memory, so they reset when it restarts.
+ 
+## Docker / DockerHub
+ 
+| What | Where |
+| --- | --- |
+| Dockerfile | [`backend/Dockerfile`](../backend/Dockerfile) |
+| DockerHub image(s) | [bisonrides-api](https://hub.docker.com/r/popple2/bisonrides-api) |
+| How the image is built / published | Merges to dev trigger the rebuild of the docker image and upload to dockerhub, and Render is set to build from the newest version of this image. |
+ 
+## Deployment / CD
+ 
+**Secrets and configuration**
+ 
+- GitHub Actions secrets: `RENDER_DEPLOY_HOOK`, `SONAR_TOKEN`.
+- Render environment variables: `DATABASE_URL`, `API_KEY`, `JWT_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `FRONTEND_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
+- Vercel environment variables: `API_URL` and `API_KEY` for the `/api` proxy, and `VITE_STRIPE_PUBLISHABLE_KEY`.
+- No secrets are committed. `.env` files are gitignored, the `.env.example` files only hold placeholders, and Trivy scans every run for leaked secrets. Stripe only uses test keys.
+- Every variable is described in [`backend/README.md`](../backend/README.md#setting-up-environment-variables) and [`Frontend/README.md`](../Frontend/README.md).
+ 
+**Live Deployment**
+ 
+| Part | Where |
+| --- | --- |
+| App | [app.bisonrides.me](https://app.bisonrides.me) (also [bisonrides.vercel.app](https://bisonrides.vercel.app)) |
+| API | https://bisonrides-api.onrender.com ([`/docs`](https://bisonrides-api.onrender.com/docs), other routes need the API key) |
+| Database | Supabase Postgres, through the session pooler |
+ 
+  
+**Test accounts:** 
+ 
+As receiving the email for account verification may take a few minutes, here are the credentials for two pre-verified accounts. Both are registered as riders and drivers.
+ 
+Username: Grader\
+Email: Grader@myumanitoba.ca\
+Password: S3cret!P@ssword
+ 
+Username: Grader2\
+Email: Grader2@myumanitoba.ca\
+Password: S3cret!P@ssword2
+ 
+**Suggested path through the app**
+
+1. Log in as the first user (`Grader`).
+2. Post a ride from the Post Ride page. Pick a starting address from the suggestions.
+3. Log in as the second user (`Grader2`).
+4. Find the ride and request to join it as the second user, including a detour.
+5. Accept the request as the first user, from Notifications.
+6. Pay for the ride as the second user. Use Stripe's test card `4242 4242 4242 4242`, any future expiry date, any CVC and any postal code. No real money moves.
+7. Open the group chat between the two users and send a few messages.
+8. Try editing your profile.
+ 
+**Notes**
+ 
+- Render's free tier sleeps when idle. The first request can take up to about a minute.
+- Registration of a new account requires a link sent through an email. Receiving this email may take a few minutes.
+ 
+## Final Documentation
+  
+### Architecture
+ 
+TODO
+ 
+**Changes since Sprint 2**
+ 
+- TODO
+ 
+ 
+ 
+## Feedback Addressed Since Sprint 2
+ 
+ 
+**Frontend testing**
+ 
+The biggest gap in our app at the end of Sprint 2 was the absence of frontend tests, so we made multiple PRs to start adding tests for various portions of our frontend, which has already made it easier to confirm that any new frontend features do not break existing ones.
+ 
+ 
+## Final Team Reflection
+  
+**What design or architecture decision would you make differently if starting again?**
+ 
+We would have included frontend testing from the initial creation of the app. While this would have slowed down the initial setup portion of the project, this would have set us up for success and would have been easier to maintain throughout the project and give us more time to learn it.
+ 
+**Which technical practice had the largest positive impact on project quality?**
+ 
+Requiring two reviewers on any PR to dev, and three for PRs to main meant that around half the team was guaranteed to have looked at any specific change to the code base, and meant that the knowledge of any changes was spread throughout the team members and verified that no technical knowledge was contained within only a single person's mind.
+ 
+ 
+## Known Limitations
+ 
+**New limitations found in Sprint 3**
+ 
+- TODO
+ 
+**Deferred improvements**
+ 
+- TODO
+ 
+ 
