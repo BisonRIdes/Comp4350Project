@@ -6,11 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import ChatRecord, MessageRecord, Ride, RideRegistration
-from schemas import ChatMessage, MessagePage
+from schemas import ChatMessage, MessagePage, SendMessageRequest
 from util.auth import CurrentUser, get_current_user
 from util.chat_utils import (
     ChatType,
-    MessageBody,
     PersonalChatBody,
     accessible_chat,
     chat_out,
@@ -55,7 +54,7 @@ async def create_personal_chat(
         raise HTTPException(status_code=403, detail="You cannot access this personal chat")
     chat = await find_or_create(db, ride.id, "personal", rider_id, response)
     member_ids = [ride.driver_id, rider_id]
-    return chat_out(chat, member_ids, await participant_names(db, set(member_ids)))
+    return chat_out(chat, ride, member_ids, await participant_names(db, set(member_ids)))
 
 
 @router.post(
@@ -74,7 +73,7 @@ async def create_group_chat(
         raise HTTPException(status_code=403, detail="You cannot access this group chat")
     chat = await find_or_create(db, ride.id, "group", "", response)
     member_ids = await participants(db, chat, ride)
-    return chat_out(chat, member_ids, await participant_names(db, set(member_ids)))
+    return chat_out(chat, ride, member_ids, await participant_names(db, set(member_ids)))
 
 
 @router.get("/chats", response_model=list[ChatType], operation_id="listChats")
@@ -91,10 +90,10 @@ async def get_chats(user: CurrentUser, db: Db) -> list[ChatType]:
     for chat, ride in (await db.execute(query)).all():
         member_ids = await participants(db, chat, ride)
         if user.id in member_ids:
-            visible_chats.append((chat, member_ids))
-    member_ids = {member_id for _, ids in visible_chats for member_id in ids}
+            visible_chats.append((chat, ride, member_ids))
+    member_ids = {member_id for _, _, ids in visible_chats for member_id in ids}
     names = await participant_names(db, member_ids)
-    return [chat_out(chat, ids, names) for chat, ids in visible_chats]
+    return [chat_out(chat, ride, ids, names) for chat, ride, ids in visible_chats]
 
 
 @router.get(
@@ -140,7 +139,7 @@ async def list_chat_messages(
     operation_id="sendChatMessage",
 )
 async def send_chat_message(
-    chat_id: str, body: MessageBody, user: CurrentUser, db: Db
+    chat_id: str, body: SendMessageRequest, user: CurrentUser, db: Db
 ) -> ChatMessage:
     chat = await accessible_chat(db, chat_id, user.id)
     if len(body.content) > MESSAGE_LENGTH:
