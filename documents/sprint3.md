@@ -32,7 +32,7 @@ Sprint 3 added many of the features and quality of life improvements that were m
 - **Driver payouts with Stripe Connect.** Drivers set up payouts on a new Payouts page (Stripe Express onboarding). Seat payments go to the driver's Stripe account, refunds take the money back from it, and riders can only pay once the driver's payouts are active ([PR #134](https://github.com/BisonRIdes/Comp4350Project/pull/134)).
 - **Drivers can cancel rides that have riders.** Paid riders are refunded and everyone who asked to join is emailed. Accepted riders are also emailed when the time or starting point changes. Drivers can't cancel less than 12 hours before departure ([PR #126](https://github.com/BisonRIdes/Comp4350Project/pull/126)).
 - **Unknown URLs show a "Page not found" page** instead of a blank screen. It links to the dashboard when signed in and to the home page otherwise ([PR #147](https://github.com/BisonRIdes/Comp4350Project/pull/147), [issue #96](https://github.com/BisonRIdes/Comp4350Project/issues/96)).
-- **Chat fixes.** Chats show the ride name ([PR #140](https://github.com/BisonRIdes/Comp4350Project/pull/140), [issue #106](https://github.com/BisonRIdes/Comp4350Project/issues/106)). The message page polls every 1 second instead of 15 ([PR #125](https://github.com/BisonRIdes/Comp4350Project/pull/125), [issue #118](https://github.com/BisonRIdes/Comp4350Project/issues/118)). Access to chats after their rides have expired is restricted to only two days before they are marked as expired and removed ([PR #156](https://github.com/BisonRIdes/Comp4350Project/pull/156), [issue #115](https://github.com/BisonRIdes/Comp4350Project/issues/115)).
+- **Chat fixes.** Chats show the ride name ([PR #140](https://github.com/BisonRIdes/Comp4350Project/pull/140), [issue #106](https://github.com/BisonRIdes/Comp4350Project/issues/106)). The message page polls every 1 second instead of 15 ([PR #125](https://github.com/BisonRIdes/Comp4350Project/pull/125), [issue #118](https://github.com/BisonRIdes/Comp4350Project/issues/118)). Access to chats after their rides have expired is restricted to only two days before they are marked as expired and removed ([PR #156](https://github.com/BisonRIdes/Comp4350Project/pull/156), [issue #115](https://github.com/BisonRIdes/Comp4350Project/issues/115)). Further, chats have been updated to load faster, ([PR #157](https://github.com/BisonRIdes/Comp4350Project/pull/157)), [issue #139](https://github.com/BisonRIdes/Comp4350Project/issues/139).
 - **Login rate limiting.** After 5 failed logins for one email within 15 minutes, `POST /auth/login` returns `429` ([PR #123](https://github.com/BisonRIdes/Comp4350Project/pull/123), [issue #102](https://github.com/BisonRIdes/Comp4350Project/issues/102)).
 - **Frontend tests, run in CI**, using Vitest, React Testing Library and jsdom ([PR #146](https://github.com/BisonRIdes/Comp4350Project/pull/146), [issue #145](https://github.com/BisonRIdes/Comp4350Project/issues/145)). Map component and routing tests are in [PR #150](https://github.com/BisonRIdes/Comp4350Project/pull/150). [PR #154](https://github.com/BisonRIdes/Comp4350Project/pull/154) ([issue #153](https://github.com/BisonRIdes/Comp4350Project/issues/153)) fixed the frontend build and 31 tests that broke when ratings and the tests were merged together.
 - **Missing backend regression tags added** so every backend test is part of the regression suite ([PR #155](https://github.com/BisonRIdes/Comp4350Project/pull/155), [issue #151](https://github.com/BisonRIdes/Comp4350Project/issues/151)).
@@ -210,20 +210,44 @@ Password: S3cret!P@ssword2
 ## Final Documentation
   
 ### Architecture
- 
-TODO
- 
-**Changes since Sprint 2**
- 
-<TODO>
- 
-- Chat feature improvements:
+ **Architecture (current)**
 
-    - Chat boxes now have their own names indicating their origin point and departure time matching their respective rides. Personal chats have the receivers' name annotated.
+```mermaid
+flowchart LR
+    Browser["Browser<br/>React + TypeScript + Vite<br/>Leaflet map, route lines"]
+    Proxy["/api proxy<br/>Vite dev server locally,<br/>Vercel function in production"]
+    API["FastAPI backend<br/>Docker on Render<br/>routers: auth, users, rides,<br/>ride_requests, payments, payouts,<br/>ratings, chats, updates"]
+    DB[("Supabase Postgres<br/>via session pooler")]
+    Resend["Resend<br/>verification emails,<br/>payment receipts"]
+    Stripe["Stripe (test mode)<br/>card payments, refunds,<br/>Connect Express driver accounts"]
+    Photon["Photon<br/>address suggestions,<br/>reverse lookup"]
+    OSM["OpenStreetMap<br/>map tiles, Nominatim<br/>(place names)"]
+    OSRM["OSRM public server<br/>driving routes"]
+    GH["GitHub Actions<br/>lint, backend tests on Postgres,<br/>frontend tests (Vitest),<br/>SonarCloud, Trivy, Docker build"]
+    Vercel["Vercel<br/>frontend hosting"]
 
-    - Chat page is more responsive now: update time is reduced to 1 second and every action does not fetch all chats at once.
+    Browser -->|"REST, Bearer token<br/>(polls /updates and chats)"| Proxy
+    Proxy -->|"adds x-key header"| API
+    API -->|"SQLAlchemy async"| DB
+    API -->|HTTPS| Resend
+    API -->|"create payment (destination charge),<br/>refund, driver onboarding"| Stripe
+    Stripe -->|"webhook: payment succeeded"| API
+    Browser -->|"card form (Stripe.js)"| Stripe
+    Browser -->|"driver onboarding redirect<br/>(Stripe-hosted form)"| Stripe
+    Browser -->|HTTPS| Photon
+    Browser -->|HTTPS| OSM
+    Browser -->|"route through start, detours, campus"| OSRM
+    GH -->|"deploy hook on push to dev"| API
+    Vercel -->|"serves app and proxy"| Browser
+```
 
-    - For rides that has already ended, access to their chats is possible but restricted to only after two days, after that the chat will be marked as expired and become inaccessible.
+### Changes since Sprint 2
+
+- **Stripe Connect payouts** Drivers now get paid. A new `payouts` router creates a Stripe Express account for each driver (`POST /payouts/onboarding`), reports whether it is `not_started`, `incomplete` or `active` (`GET /payouts/me`), and opens the driver's Stripe dashboard (`POST /payouts/dashboard`). Bank and identity details are entered on Stripe's own form and never reach our servers. Seat payments are now destination charges, so Stripe moves the money to the driver's account once the payment succeeds. A rider can only pay once the driver's payouts are `active` (otherwise `POST /requests/{id}/payment` returns 409). The frontend has a new Payouts page, and a new `driver_payout_accounts` table stores the link between a driver and their Stripe account. The webhook is unchanged.
+- **Ratings.** A new `ratings` router and `ratings` table let riders and drivers rate each other after a ride (`PUT` to save a rating, `GET /rides/{id}/ratings/mine`, `GET /rides/{id}/ratings/people`, `GET /ratings/pending`, `GET /users/{id}/rating`). The frontend adds a Ratings page and rating summaries, and prompts for pending ratings.
+- **Driving routes via OSRM** The map now draws the road route through the start, any detours and campus, with distance and driving time. The browser asks the public OSRM demo server directly. Requests are sent one at a time and cached, because it is a shared server. This replaces the **OpenRouteService** item from the Sprint 0 design with a free service that needs no API key. Detours are now visualized on the map, which was a known gap in Sprint 2.
+- **Frontend tests** The frontend now has a Vitest and jsdom suite (components, hooks, lib and pages) with coverage. Sprint 2 listed this as the biggest risk.
+- **Login rate limiting** Failed logins are counted per email (5 failures in 15 minutes), since every request arrives from the proxy's IP. The counts are in memory, so they reset when the server restarts. This only covers login. The rest of the API still has no rate limiting.
  
 ## Feedback Addressed Since Sprint 2
  
@@ -232,6 +256,9 @@ TODO
  
 The biggest gap in our app at the end of Sprint 2 was the absence of frontend tests, so we made multiple PRs to start adding tests for various portions of our frontend, which has already made it easier to confirm that any new frontend features do not break existing ones.
  
+**Invalid link handling**
+
+Invalid links direct to a page with either a link to a the home page, or if you are logged in a link to the dashboard.
  
 ## Final Team Reflection
   
