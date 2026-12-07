@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { UpdatesContext, type UpdatesState } from '../hooks/useUpdates'
 import { getUser } from '../lib/auth'
 import type { RideRequestDetails } from '../lib/rideRequests'
-import { signIn, stubUpdates } from '../test/utils'
+import { signIn, stubUpdates, testUser } from '../test/utils'
 import { DashboardNavbar } from './DashboardNavbar'
 
 const someRequest = { id: 'q1' } as RideRequestDetails
@@ -98,6 +98,48 @@ describe('DashboardNavbar', () => {
 
     await userEvent.click(menuButton())
     await userEvent.click(screen.getByRole('menuitem', { name: 'Request history' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [1, 'person'],
+    [3, 'people'],
+  ])('counts %i %s to rate on the account menu and its link', async (count, noun) => {
+    signIn()
+    renderNavbar(stubUpdates({ ratingsToRate: count }))
+    const button = screen.getByRole('button', { name: `Account menu, ${count} ${noun} to rate` })
+    expect(within(button).getByText(String(count))).toBeInTheDocument()
+
+    await userEvent.click(button)
+    // Checked by text, not accessible name: the name currently reads "Rate your rides1person to rate" (no spaces).
+    const link = screen.getByRole('menuitem', { name: /^Rate your rides/ })
+    expect(link).toHaveAttribute('href', '/ratings')
+    expect(within(link).getByText(`${noun} to rate`)).toBeInTheDocument()
+  })
+
+  it('hides the ratings count when there is nobody to rate', async () => {
+    signIn()
+    renderNavbar()
+    expect(within(menuButton()).queryByText(/\d/)).not.toBeInTheDocument()
+    await userEvent.click(menuButton())
+    expect(screen.getByRole('menuitem', { name: 'Rate your rides' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])('shows Payouts to drivers only (driver: %s)', async (isDriver, shown) => {
+    signIn({ ...testUser, is_driver: isDriver })
+    renderNavbar()
+    await userEvent.click(menuButton())
+    expect(screen.queryByRole('menuitem', { name: 'Payouts' }) !== null).toBe(shown)
+  })
+
+  it.each(['Rate your rides', 'Payouts'])('closes the menu after picking %s', async (name) => {
+    signIn({ ...testUser, is_driver: true })
+    renderNavbar()
+    await userEvent.click(menuButton())
+    await userEvent.click(screen.getByRole('menuitem', { name }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
