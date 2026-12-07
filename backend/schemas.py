@@ -156,6 +156,20 @@ class UpdatesOut(BaseModel):
     ratings_to_rate: int
 
 
+class PayoutStatusOut(BaseModel):
+    """Whether a driver's payouts are set up."""
+
+    # not_started: no Stripe account yet. incomplete: Stripe still needs details from them.
+    # active: Stripe can send them money, so riders can pay for seats on their rides.
+    status: Literal["not_started", "incomplete", "active"]
+
+
+class LinkOut(BaseModel):
+    """A one-time Stripe link for the browser to open."""
+
+    url: str
+
+
 class SaveRatingBody(BaseModel):
     """Request body for rating someone on a ride, or changing that rating.
 
