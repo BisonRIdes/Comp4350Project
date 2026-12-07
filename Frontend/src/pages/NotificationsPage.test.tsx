@@ -89,6 +89,25 @@ describe('NotificationsPage', () => {
     expect(updates.markDecisionsSeen).not.toHaveBeenCalled()
   })
 
+  it('treats a visitor who is not signed in as a rider', () => {
+    renderPage(<NotificationsPage />, { path: '/notifications', updates: stubUpdates({ pendingRequests: [request('p1', 'pending')] }) })
+    expect(screen.queryByRole('heading', { level: 2, name: 'New ride requests' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [1, '1 person to rate'],
+    [4, '4 people to rate'],
+  ])('reminds the user about %i to rate', (count, text) => {
+    renderNotifications({ ratingsToRate: count })
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Rate now →' })).toHaveAttribute('href', '/ratings')
+  })
+
+  it('has no rating reminder when nobody is left to rate', () => {
+    renderNotifications()
+    expect(screen.queryByRole('link', { name: 'Rate now →' })).not.toBeInTheDocument()
+  })
+
   it('clears the "new" labels when leaving the page', () => {
     const { updates, unmount } = renderNotifications()
     expect(updates.clearNewDecisions).not.toHaveBeenCalled()
