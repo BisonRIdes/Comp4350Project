@@ -156,6 +156,24 @@ describe('MessagesPage', () => {
   })
 
   describe('a conversation', () => {
+    it('warns when a ride has ended and its chat is within 24 hours of expiry', async () => {
+      vi.setSystemTime(new Date('2030-01-02T00:00:00Z'))
+      const chat: Chat = { ...groupAsRider, departure_time: '2030-01-01T00:00:00Z' }
+      await openChat(chat)
+
+      expect(screen.getByText('This ride has ended.')).toBeInTheDocument()
+      expect(screen.getByText('This chat will expire within 24 hours.')).toBeInTheDocument()
+    })
+
+    it('warns that a ride has ended before the chat enters its expiry window', async () => {
+      vi.setSystemTime(new Date('2030-01-01T01:00:00Z'))
+      const chat: Chat = { ...groupAsRider, departure_time: '2030-01-01T00:00:00Z' }
+      await openChat(chat)
+
+      expect(screen.getByText('This ride has ended.')).toBeInTheDocument()
+      expect(screen.queryByText('This chat will expire within 24 hours.')).not.toBeInTheDocument()
+    })
+
     it('shows its messages with who sent them', async () => {
       const messages = deferred<Response>()
       mockFetch({ [CHATS]: jsonResponse(200, [groupAsRider, personal]), [PAGE]: () => messages.promise })
