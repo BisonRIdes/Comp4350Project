@@ -32,7 +32,7 @@ Sprint 3 added many of the features and quality of life improvements that were m
 - **Driver payouts with Stripe Connect.** Drivers set up payouts on a new Payouts page (Stripe Express onboarding). Seat payments go to the driver's Stripe account, refunds take the money back from it, and riders can only pay once the driver's payouts are active ([PR #134](https://github.com/BisonRIdes/Comp4350Project/pull/134)).
 - **Drivers can cancel rides that have riders.** Paid riders are refunded and everyone who asked to join is emailed. Accepted riders are also emailed when the time or starting point changes. Drivers can't cancel less than 12 hours before departure ([PR #126](https://github.com/BisonRIdes/Comp4350Project/pull/126)).
 - **Unknown URLs show a "Page not found" page** instead of a blank screen. It links to the dashboard when signed in and to the home page otherwise ([PR #147](https://github.com/BisonRIdes/Comp4350Project/pull/147), [issue #96](https://github.com/BisonRIdes/Comp4350Project/issues/96)).
-- **Chat fixes.** Chats show the ride name ([PR #140](https://github.com/BisonRIdes/Comp4350Project/pull/140), [issue #106](https://github.com/BisonRIdes/Comp4350Project/issues/106)). The message page polls every 1 second instead of 15 ([PR #125](https://github.com/BisonRIdes/Comp4350Project/pull/125), [issue #118](https://github.com/BisonRIdes/Comp4350Project/issues/118)).
+- **Chat fixes.** Chats show the ride name ([PR #140](https://github.com/BisonRIdes/Comp4350Project/pull/140), [issue #106](https://github.com/BisonRIdes/Comp4350Project/issues/106)). The message page polls every 1 second instead of 15 ([PR #125](https://github.com/BisonRIdes/Comp4350Project/pull/125), [issue #118](https://github.com/BisonRIdes/Comp4350Project/issues/118)). Access to chats after their rides have expired is restricted to only two days before they are marked as expired and removed ([PR #156](https://github.com/BisonRIdes/Comp4350Project/pull/156), [issue #115](https://github.com/BisonRIdes/Comp4350Project/issues/115)).
 - **Login rate limiting.** After 5 failed logins for one email within 15 minutes, `POST /auth/login` returns `429` ([PR #123](https://github.com/BisonRIdes/Comp4350Project/pull/123), [issue #102](https://github.com/BisonRIdes/Comp4350Project/issues/102)).
 - **Frontend tests, run in CI**, using Vitest, React Testing Library and jsdom ([PR #146](https://github.com/BisonRIdes/Comp4350Project/pull/146), [issue #145](https://github.com/BisonRIdes/Comp4350Project/issues/145)). Map component and routing tests are in [PR #150](https://github.com/BisonRIdes/Comp4350Project/pull/150). [PR #154](https://github.com/BisonRIdes/Comp4350Project/pull/154) ([issue #153](https://github.com/BisonRIdes/Comp4350Project/issues/153)) fixed the frontend build and 31 tests that broke when ratings and the tests were merged together.
 - **Missing backend regression tags added** so every backend test is part of the regression suite ([PR #155](https://github.com/BisonRIdes/Comp4350Project/pull/155), [issue #151](https://github.com/BisonRIdes/Comp4350Project/issues/151)).
@@ -215,9 +215,15 @@ TODO
  
 **Changes since Sprint 2**
  
-- TODO
+<TODO>
  
- 
+- Chat feature improvements:
+
+    - Chat boxes now have their own names indicating their origin point and departure time matching their respective rides. Personal chats have the receivers' name annotated.
+
+    - Chat page is more responsive now: update time is reduced to 1 second and every action does not fetch all chats at once.
+
+    - For rides that has already ended, access to their chats is possible but restricted to only after two days, after that the chat will be marked as expired and become inaccessible.
  
 ## Feedback Addressed Since Sprint 2
  
