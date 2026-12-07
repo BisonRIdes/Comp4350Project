@@ -8,29 +8,31 @@ import { RatingSummary } from './RatingSummary'
 // A person's profile card over the current page: their name and how they've been rated.
 // It's the browser's own <dialog>, so focus moves into it, Tab stays inside, Esc closes it, and
 // focus goes back to the name afterwards. It's rendered at the end of <body>, so it can be opened
-// from inside a sentence or a card.
+// from inside a sentence or a card. It's only in the page while open, so a closed card never
+// repeats the person's name in the page.
 function ProfileDialog({
   userId,
   username,
   role,
-  open,
   onClose,
 }: {
   userId: string
   username: string
   role?: RatingRole
-  open: boolean
   onClose: () => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
+  // Open as soon as it's added to the page.
   useEffect(() => {
     const dialog = dialogRef.current
-    if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+
+  // Closing through the dialog itself lets the browser put focus back on the name; its close event
+  // then removes the card from the page.
+  const close = () => dialogRef.current?.close()
 
   return createPortal(
     <dialog
@@ -40,7 +42,7 @@ function ProfileDialog({
       onClose={onClose}
       // A click on the dimmed backdrop lands on the <dialog> itself; clicks on the card land on its children.
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) close()
       }}
       className="m-auto max-h-[min(44rem,calc(100svh-2rem))] w-[min(34rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-white p-0 text-ink shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] backdrop:bg-black/40 backdrop:backdrop-blur-sm"
     >
@@ -54,7 +56,7 @@ function ProfileDialog({
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label="Close"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-subtle transition-colors duration-300 hover:bg-mist hover:text-ink"
           >
@@ -63,7 +65,7 @@ function ProfileDialog({
         </div>
 
         {/* Only loads once opened, so a page full of names costs nothing until one is clicked. */}
-        {open && <RatingSummary userId={userId} role={role} title="Ratings" className="mt-7" />}
+        <RatingSummary userId={userId} role={role} title="Ratings" className="mt-7" />
       </div>
     </dialog>,
     document.body,
@@ -86,7 +88,7 @@ export function ProfileName({ userId, username, role }: { userId: string; userna
       >
         {username}
       </button>
-      <ProfileDialog userId={userId} username={username} role={role} open={open} onClose={() => setOpen(false)} />
+      {open && <ProfileDialog userId={userId} username={username} role={role} onClose={() => setOpen(false)} />}
     </>
   )
 }

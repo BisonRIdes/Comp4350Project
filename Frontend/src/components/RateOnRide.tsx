@@ -59,10 +59,12 @@ function PersonRow({
             onClick={onToggle}
             aria-expanded={false}
             aria-controls={formId}
+            // Says who, e.g. "Rate Amy", since a list can have several Rate buttons. Set here
+            // rather than as hidden text, so every screen reader keeps the space before the name.
+            aria-label={`${rating ? 'Edit' : 'Rate'} ${person.username}`}
             className={rating ? editButton : rateButton}
           >
             {rating ? 'Edit' : 'Rate'}
-            <span className="sr-only"> {person.username}</span>
           </button>
         )}
       </div>

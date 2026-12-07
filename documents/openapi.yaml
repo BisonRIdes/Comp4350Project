@@ -936,7 +936,8 @@ components:
         A chat associated with a ride. A personal chat includes the driver and
         its registered rider; a group chat includes the driver and all registered
         riders. Access follows current registrations, so cancelling a ride
-        registration removes chat access.
+        registration removes chat access. The ride's pickup coordinates and
+        departure time are included to identify the ride in chat lists.
       required: [id, ride_id, type, participant_ids, participants]
       properties:
         id: { type: string, format: uuid }
@@ -951,6 +952,17 @@ components:
           description: Current usernames for the participants, in the same order as participant_ids.
           type: array
           items: { $ref: "#/components/schemas/ChatParticipant" }
+        origin_point:
+          description: Pickup coordinates for the associated ride.
+          anyOf:
+            - $ref: "#/components/schemas/GeoJSONPoint"
+            - type: "null"
+          default: null
+        departure_time:
+          description: Departure time of the associated ride.
+          type: [string, "null"]
+          format: date-time
+          default: null
 
     ChatParticipant:
       type: object
