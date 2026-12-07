@@ -13,6 +13,9 @@ vi.mock('../lib/geocode', () => ({ reverseGeocode: vi.fn() }))
 const GET = 'GET /api/rides/r1'
 const PATCH = 'PATCH /api/rides/r1'
 const DELETE = 'DELETE /api/rides/r1'
+// "Your riders" loads who the driver can rate; none here unless a test says otherwise.
+const PEOPLE = 'GET /api/rides/r1/ratings/people'
+const noRiders = jsonResponse(200, [])
 
 const ride: RideOut = {
   id: 'r1',
@@ -31,7 +34,7 @@ function renderEdit() {
 }
 
 async function renderLoaded(loaded: RideOut = ride, routes: Parameters<typeof mockFetch>[0] = {}) {
-  const fetchMock = mockFetch({ [GET]: jsonResponse(200, loaded), ...routes })
+  const fetchMock = mockFetch({ [GET]: jsonResponse(200, loaded), [PEOPLE]: noRiders, ...routes })
   renderEdit()
   await screen.findByRole('button', { name: /save/i })
   // The start's name is looked up after the form shows; let that finish too.
@@ -52,7 +55,7 @@ describe('EditRidePage', () => {
   describe('loading', () => {
     it('shows a placeholder, then the ride in the form', async () => {
       const answer = deferred<Response>()
-      mockFetch({ [GET]: () => answer.promise })
+      mockFetch({ [GET]: () => answer.promise, [PEOPLE]: noRiders })
       renderEdit()
       expect(screen.getByLabelText('Loading ride')).toBeInTheDocument()
 
@@ -115,7 +118,8 @@ describe('EditRidePage', () => {
       const fetchMock = await renderLoaded()
       await save()
       expect(screen.getByRole('alert')).toHaveTextContent('Nothing changed yet.')
-      expect(fetchMock).toHaveBeenCalledTimes(1)
+      // only the loading requests (the ride and "Your riders"), no save
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0)
     })
 
     it('sends only the seats when only they changed, then goes to the dashboard', async () => {
@@ -232,7 +236,8 @@ describe('EditRidePage', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Keep ride' }))
       expect(screen.getByRole('button', { name: 'Delete ride' })).toBeInTheDocument()
-      expect(fetchMock).toHaveBeenCalledTimes(1)
+      // only the loading requests (the ride and "Your riders"), no delete
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(0)
     })
 
     it.each([

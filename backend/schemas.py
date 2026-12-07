@@ -375,10 +375,12 @@ class Chat(BaseModel):
     type: str
     participant_ids: list[str]
     participants: list[ChatParticipant]
+    origin_point: GeoJSONPoint | None = None
+    departure_time: datetime | None = None
 
 
 class SendMessageRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=MESSAGE_LENGTH)
+    content: str = Field(min_length=1, json_schema_extra={"maxLength": MESSAGE_LENGTH})
 
 
 class ChatMessage(BaseModel):

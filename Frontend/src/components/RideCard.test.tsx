@@ -23,13 +23,14 @@ describe('RideCard', () => {
   it('shows the driver, route, rating, car and price when known', () => {
     render(
       <RideCard
-        ride={{ ...ride, driver: 'bison', from: 'Pembina & Bishop', to: 'University of Manitoba', rating: 4.25, car: 'Grey Civic', price: 5, seatsLeft: 1 }}
+        ride={{ ...ride, driver: 'bison', from: 'Pembina & Bishop', to: 'University of Manitoba', rating: 4.25, ratingCount: 12, car: 'Grey Civic', price: 5, seatsLeft: 1 }}
       />,
     )
     expect(screen.getByText('B')).toBeInTheDocument()
     expect(screen.getByText('bison')).toBeInTheDocument()
     expect(screen.getByText('Pembina & Bishop → University of Manitoba')).toBeInTheDocument()
     expect(screen.getByText('4.3')).toBeInTheDocument()
+    expect(screen.getByText('(12)')).toBeInTheDocument()
     expect(screen.getAllByText('Grey Civic')).toHaveLength(2) // one line for phones, one column for wider screens
     expect(screen.getByText('$5.00')).toBeInTheDocument()
     expect(screen.getByText('1 seat left')).toBeInTheDocument()
