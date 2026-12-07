@@ -17,6 +17,7 @@ from database import SessionLocal
 from main import app
 from models import (
     ChatRecord,
+    DriverPayoutAccount,
     Payment,
     Rating,
     Ride,
@@ -172,6 +173,13 @@ async def find_or_create_chat(
         return await find_or_create(db, ride_id, kind, rider_key, response)
 
 
+async def make_payout_account(driver_id: str):
+    """A driver who has started setting up payouts (FakeStripe decides how far they got)."""
+    async with SessionLocal() as db:
+        db.add(DriverPayoutAccount(user_id=driver_id, stripe_account_id=f"acct_{driver_id}"))
+        await db.commit()
+
+
 async def make_payment(request_id: str, status: str = "unpaid", amount_cents: int = 500):
     async with SessionLocal() as db:
         db.add(
@@ -195,6 +203,9 @@ class FakeStripe:
         self.status = "requires_payment_method"
         self.amount = 0
         self.calls: list[tuple] = []
+        # a driver's Stripe account: whether Stripe can send them money, and if they filled the form
+        self.transfers = "active"
+        self.details_submitted = True
 
     def intent(self, intent_id: str) -> SimpleNamespace:
         return SimpleNamespace(
@@ -204,8 +215,10 @@ class FakeStripe:
             amount=self.amount,
         )
 
-    async def start_payment(self, request_id: str, amount_cents: int) -> SimpleNamespace:
-        self.calls.append(("start", request_id, amount_cents))
+    async def start_payment(
+        self, request_id: str, amount_cents: int, driver_account_id: str
+    ) -> SimpleNamespace:
+        self.calls.append(("start", request_id, amount_cents, driver_account_id))
         self.amount = amount_cents
         return self.intent(f"pi_{request_id}")
 
@@ -223,6 +236,23 @@ class FakeStripe:
 
     async def refund_payment(self, intent_id: str) -> None:
         self.calls.append(("refund", intent_id))
+
+    async def create_driver_account(self, user_id: str, email: str) -> SimpleNamespace:
+        self.calls.append(("create_account", user_id))
+        return SimpleNamespace(id=f"acct_{user_id}")
+
+    async def get_account(self, account_id: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            id=account_id,
+            capabilities={"transfers": self.transfers},
+            details_submitted=self.details_submitted,
+        )
+
+    async def onboarding_link(self, account_id: str, return_url: str) -> str:
+        return f"https://connect.stripe.com/setup/{account_id}?return={return_url}"
+
+    async def dashboard_link(self, account_id: str) -> str:
+        return f"https://connect.stripe.com/express/{account_id}"
 
 
 def stripe_signature(payload: str, secret: str = STRIPE_WEBHOOK_SECRET) -> str:

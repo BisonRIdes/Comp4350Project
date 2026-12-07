@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import Payment, Ride, RideRequest, User
+from routers.payouts import active_payout_account
 from schemas import PaymentOut
 from util import stripe_api
 from util.auth import CurrentUser
@@ -39,7 +40,7 @@ async def start_payment(
 ) -> PaymentOut:
     ride = await get_ride_for_seat(request_id, user, db)
     # read now: a rollback below expires the ride, and async sessions can't reload it lazily
-    ride_id, price_cents = ride.id, ride.price_cents
+    ride_id, price_cents, driver_id = ride.id, ride.price_cents, ride.driver_id
     payment = await db.get(Payment, request_id)
     if payment is not None and payment.status == "paid":
         return PaymentOut(
@@ -54,7 +55,15 @@ async def start_payment(
         )
 
     if payment is None:
-        intent = await stripe_api.start_payment(request_id, price_cents)
+        # the money goes straight to the driver, so they need a Stripe account that can receive it
+        driver_account_id = await active_payout_account(driver_id, db)
+        if driver_account_id is None:
+            raise HTTPException(
+                status_code=409,
+                detail="The driver hasn't finished setting up payouts yet, so this seat can't be "
+                "paid for yet. Try again later.",
+            )
+        intent = await stripe_api.start_payment(request_id, price_cents, driver_account_id)
         db.add(
             Payment(request_id=request_id, stripe_payment_id=intent.id, amount_cents=price_cents)
         )
