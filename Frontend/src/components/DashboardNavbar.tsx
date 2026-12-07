@@ -139,6 +139,16 @@ export function DashboardNavbar() {
                     </span>
                   )}
                 </Link>
+                {user?.is_driver && (
+                  <Link
+                    to="/payouts"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="block rounded-xl px-3 py-2 text-ink transition-colors duration-300 hover:bg-mist"
+                  >
+                    Payouts
+                  </Link>
+                )}
                 <button
                   type="button"
                   role="menuitem"

@@ -56,6 +56,10 @@ def fake_stripe(monkeypatch):
         "change_amount",
         "cancel_payment",
         "refund_payment",
+        "create_driver_account",
+        "get_account",
+        "onboarding_link",
+        "dashboard_link",
     ):
         monkeypatch.setattr(stripe_api, name, getattr(fake, name))
     return fake
