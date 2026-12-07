@@ -1078,11 +1078,7 @@ components:
       type: object
       required: [id, chat_id, sender_id, content, created_at]
       properties:
-        id: { type: string, format: uuid }
-        chat_id: { type: string, format: uuid }
-        sender_id: { type: string, format: uuid }
-        content: { type: string }
-        created_at: { type: string, format: date-time }
+        content: { type: string, minLength: 1, maxLength: 512, example: "I'll be there in 5 minutes." }
 
     MessagePage:
       type: object
