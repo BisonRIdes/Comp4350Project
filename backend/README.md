@@ -104,6 +104,9 @@ Only University of Manitoba students can use the app:
 
 Locally, without `RESEND_API_KEY`, no email is sent: the link is printed in the terminal running `uvicorn`, so you can open it yourself. In `/docs`, click **Authorize** and fill in both the API key and the token from `/auth/login`.
 
+## Ride chats
+Group and personal chats remain available to current participants until exactly 48 hours after the ride's departure time. After that, they no longer appear in chat lists and cannot be opened, read, or used to send messages. Changing the departure time changes the deadline. This access policy does not delete stored chats or messages. A rider who leaves a ride still loses access immediately.
+
 ## Payments (Stripe test mode)
 Riders pay for a seat by card once the driver accepts their request:
 
@@ -112,6 +115,18 @@ Riders pay for a seat by card once the driver accepts their request:
 3. Stripe calls `POST /payments/webhook` when the payment goes through. Only then is the seat marked paid and a receipt emailed.
 
 Cancelling a paid seat refunds it in full (`DELETE /requests/{id}/cancel`).
+
+**Drivers get paid through Stripe Connect.** Each driver has a Stripe Express account, set up from the app's **Payouts** page (account menu):
+
+1. `POST /payouts/onboarding` creates the driver's Stripe account the first time and returns a link to Stripe's own onboarding form. Stripe collects their name, date of birth and the bank account or debit card they want to be paid to, then sends them back to `/payouts`. None of those details reach our servers.
+2. `GET /payouts/me` says whether payouts are `not_started`, `incomplete` or `active`. A rider can only pay for a seat once the driver's payouts are `active` (otherwise `POST /requests/{id}/payment` returns 409), because the money needs somewhere to go.
+3. Each seat payment is a destination charge: when it succeeds, Stripe moves the money to the driver's Stripe account and pays it out to their bank on Stripe's schedule. We take no fee.
+4. Refunds reverse that transfer, so the money comes back out of the driver's Stripe balance.
+5. `POST /payouts/dashboard` links into the driver's Stripe Express dashboard, where they see their balance and payouts and can change where they're paid.
+
+Riders don't save cards: they type the card into Stripe's form each time they pay (Stripe's Link can remember it for them if they choose).
+
+**Setting up Connect (once per Stripe account or sandbox):** in the Stripe dashboard open **Connect** and finish its setup (platform profile, Express accounts, Canada), or creating driver accounts fails with a Stripe error. In a sandbox, Stripe's onboarding form accepts its test values: phone `000 000 0000`, SMS code `000 000`, date of birth `01/01/1901`, ID number `000000000`, address line 1 `address_full_match`, and its test bank account (see [Connect testing](https://docs.stripe.com/connect/testing)). Before a demo, set up payouts for the driver accounts you'll use.
 
 **Test mode.** With test keys (`sk_test_...`, `pk_test_...`) no real money moves and only [Stripe's test cards](https://docs.stripe.com/testing) work:
 

@@ -21,6 +21,7 @@ MIN_PRICE_CENTS: Final = 50
 
 # Message limit length allowed in chat messages
 MESSAGE_LENGTH: Final = 512
+CHAT_LIFETIME_AFTER_DEPARTURE_HOURS: Final = 48
 
 # Failed logins allowed for one email before /auth/login stops checking passwords for a while.
 MAX_FAILED_LOGINS: Final = 5

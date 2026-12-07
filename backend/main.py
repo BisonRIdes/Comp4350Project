@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 
 from database import Base, engine
-from routers import auth, chats, payments, ratings, ride_requests, rides, updates, users
+from routers import auth, chats, payments, payouts, ratings, ride_requests, rides, updates, users
 
 API_KEY = os.environ["API_KEY"]
 
@@ -50,4 +50,5 @@ app.include_router(ride_requests.router)
 app.include_router(chats.router)
 app.include_router(updates.router)
 app.include_router(payments.router)
+app.include_router(payouts.router)
 app.include_router(ratings.router)

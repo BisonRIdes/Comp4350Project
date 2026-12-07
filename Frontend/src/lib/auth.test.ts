@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emailUsername, getToken, getUser, logout, saveSession, type CurrentUser } from './auth'
+import { emailUsername, getToken, getUser, logout, passwordProblem, saveSession, type CurrentUser } from './auth'
 
 const user: CurrentUser = { id: 'u1', username: 'bison', email: 'bison@myumanitoba.ca', is_driver: true }
 
@@ -14,6 +14,24 @@ describe('emailUsername', () => {
 
   it('leaves a plain username alone', () => {
     expect(emailUsername('bison')).toBe('bison')
+  })
+})
+
+describe('passwordProblem', () => {
+  it('asks for more characters first', () => {
+    expect(passwordProblem('Ab1!')).toBe('Use at least 8 characters.')
+  })
+
+  it('lists every missing kind of character', () => {
+    expect(passwordProblem('abcdefgh')).toBe('Add an uppercase letter, a number, a symbol.')
+  })
+
+  it('names a single missing kind', () => {
+    expect(passwordProblem('Abcdefg1')).toBe('Add a symbol.')
+  })
+
+  it('accepts a strong password', () => {
+    expect(passwordProblem('NewPass1!')).toBeUndefined()
   })
 })
 

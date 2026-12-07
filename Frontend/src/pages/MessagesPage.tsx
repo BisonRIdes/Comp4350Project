@@ -6,9 +6,12 @@ import { getUser } from '../lib/auth'
 import { createPersonalChat, fetchChats, fetchMessages, sendMessage, type Chat, type ChatMessage } from '../lib/chats'
 import { reversePlace } from '../lib/places'
 import { formatDeparture } from '../lib/rides'
+import { computeTimeInMilliseconds } from '../lib/timeConverter'
 import { errorNotice, headingClass, inputClass, primaryButton } from '../styles'
 
 const refreshInterval = 1_000
+const chatLifetimeMs = computeTimeInMilliseconds(48)
+const expiryWarningWindowMs = computeTimeInMilliseconds(24)
 
 function messageError(error: unknown) {
   if (error instanceof ApiError) {
@@ -40,6 +43,7 @@ function ChatPanel({
   onChatCreated: () => void
 }) {
   const navigate = useNavigate()
+  const [now, setNow] = useState(() => Date.now())
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -51,6 +55,16 @@ function ChatPanel({
   const [refreshError, setRefreshError] = useState('')
   const [unavailable, setUnavailable] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const departureTime = chat.departure_time ? Date.parse(chat.departure_time) : Number.NaN
+  const hasDepartureTime = Number.isFinite(departureTime)
+  const rideHasEnded = hasDepartureTime && now >= departureTime
+  const expiresAt = departureTime + chatLifetimeMs
+  const chatExpiresSoon = rideHasEnded && now < expiresAt && now >= expiresAt - expiryWarningWindowMs
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -165,6 +179,12 @@ function ChatPanel({
       <Link to={`/rides/${encodeURIComponent(chat.ride_id)}`} className="mt-1 inline-block break-all text-sm text-subtle underline-offset-4 hover:underline">
         Ride details
       </Link>
+      {(rideHasEnded || chatExpiresSoon) && (
+        <div role="status" aria-live="polite" className="mt-4 space-y-2 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">
+          {rideHasEnded && <p>This ride has ended.</p>}
+          {chatExpiresSoon && <p>This chat will expire within 24 hours.</p>}
+        </div>
+      )}
 
       {chat.type === 'group' && chat.participants[0]?.id === userId && chat.participants.length > 1 && (
         <div className="mt-4 border-t border-black/10 pt-4">
@@ -202,7 +222,7 @@ function ChatPanel({
             </button>
           )}
           {messages.length === 0 && !error && !refreshError && <p className="py-10 text-center text-sm text-subtle">No messages yet. Say hello!</p>}
-          {messages.map((message) => {
+          {!unavailable && messages.map((message) => {
             const own = message.sender_id === userId
             return (
               <div key={message.id} className={`flex ${own ? 'justify-end' : 'justify-start'}`}>

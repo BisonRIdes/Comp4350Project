@@ -12,6 +12,7 @@ from util.chat_utils import (
     ChatType,
     PersonalChatBody,
     accessible_chat,
+    chat_expired,
     chat_out,
     decode_cursor,
     encode_cursor,
@@ -20,6 +21,7 @@ from util.chat_utils import (
     message_out,
     participant_names,
     participants,
+    require_active_chat,
 )
 from util.constants import MESSAGE_LENGTH
 
@@ -52,6 +54,7 @@ async def create_personal_chat(
         raise HTTPException(status_code=403, detail="Rider is not part of this ride")
     if user.id not in (ride.driver_id, rider_id):
         raise HTTPException(status_code=403, detail="You cannot access this personal chat")
+    require_active_chat(ride)
     chat = await find_or_create(db, ride.id, "personal", rider_id, response)
     member_ids = [ride.driver_id, rider_id]
     return chat_out(chat, ride, member_ids, await participant_names(db, set(member_ids)))
@@ -71,6 +74,7 @@ async def create_group_chat(
     registration = await db.get(RideRegistration, (ride.id, user.id))
     if user.id != ride.driver_id and registration is None:
         raise HTTPException(status_code=403, detail="You cannot access this group chat")
+    require_active_chat(ride)
     chat = await find_or_create(db, ride.id, "group", "", response)
     member_ids = await participants(db, chat, ride)
     return chat_out(chat, ride, member_ids, await participant_names(db, set(member_ids)))
@@ -88,6 +92,8 @@ async def get_chats(user: CurrentUser, db: Db) -> list[ChatType]:
     )
     visible_chats = []
     for chat, ride in (await db.execute(query)).all():
+        if chat_expired(ride):
+            continue
         member_ids = await participants(db, chat, ride)
         if user.id in member_ids:
             visible_chats.append((chat, ride, member_ids))
