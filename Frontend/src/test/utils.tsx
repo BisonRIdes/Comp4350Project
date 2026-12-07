@@ -90,6 +90,7 @@ export function stubUpdates(overrides: Partial<UpdatesState> = {}): UpdatesState
     pendingRequests: [],
     requestUpdates: [],
     unreadDecisions: [],
+    ratingsToRate: 0,
     newDecisionIds: [],
     loading: false,
     error: '',

@@ -22,6 +22,7 @@ vi.mock('../lib/routing', () => ({
 const GET = 'GET /api/rides/r1'
 const DETOURS = 'GET /api/rides/r1/detours'
 const MINE = 'GET /api/requests/mine'
+const PEOPLE = 'GET /api/rides/r1/ratings/people'
 
 const START: [number, number] = [-97.2, 49.9]
 const ride: RideOut = {
@@ -98,7 +99,9 @@ describe('RideDetailsPage', () => {
 
     expect(await screen.findByText('St. Vital → University of Manitoba')).toBeInTheDocument()
     expect(screen.getByText(/Tue, Jan 1, 8:15\sa\.m\./)).toBeInTheDocument()
-    expect(screen.getByText('Driven by sam')).toBeInTheDocument()
+    // "Driven by" text, then the driver's name as a button that opens their profile card
+    expect(screen.getByText(/^Driven by/)).toHaveTextContent('Driven by sam')
+    expect(screen.getByRole('button', { name: 'sam' })).toBeInTheDocument()
     expect(summary()).toHaveTextContent('2 seats left · $5.50 per seat')
     expect(screen.getByRole('button', { name: 'Map dot r1' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to rides' })).toHaveAttribute('href', '/dashboard')
@@ -170,12 +173,19 @@ describe('RideDetailsPage', () => {
     })
 
     it('offers the group chat once accepted, and shows the pickups', async () => {
-      routes({ [MINE]: jsonResponse(200, [{ ...pendingRequest, status: 'accepted' }]), [DETOURS]: detours(stubPlace.coordinates) })
+      routes({
+        [MINE]: jsonResponse(200, [{ ...pendingRequest, status: 'accepted' }]),
+        [DETOURS]: detours(stubPlace.coordinates),
+        // accepted riders can rate the people on the ride; here only the driver, not rated yet
+        [PEOPLE]: jsonResponse(200, [{ user_id: 'u2', username: 'sam', role: 'driver', my_rating: null }]),
+      })
       renderDetails()
       expect(await screen.findByRole('status')).toHaveTextContent('The driver accepted your request.')
       expect(screen.getByRole('button', { name: 'Open ride group chat' })).toBeInTheDocument()
       expect(await screen.findByText(/1 rider joined/)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Map dot r1 with 1 pickups' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Rate people on this ride' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Rate sam' })).toBeInTheDocument()
     })
 
     it('says a full ride is full', async () => {
