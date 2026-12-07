@@ -24,6 +24,8 @@ from tests.helpers import (
 from util.chat_utils import find_or_create
 from util.constants import MESSAGE_LENGTH
 
+pytestmark = pytest.mark.regression
+
 
 async def test_create_personal_chat_and_reuse_existing_chat():
     driver_id = await make_user("driver", True)
