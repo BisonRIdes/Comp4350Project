@@ -5,7 +5,6 @@ import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
 import DashboardPage from './pages/DashboardPage'
 import PostRidePage from './pages/PostRidePage'
-import MapPage from './pages/MapPage'
 import ProfilePage from './pages/ProfilePage'
 import VerifyPage from './pages/VerifyPage'
 import PaymentPage from './pages/PaymentPage'
@@ -13,7 +12,10 @@ import EditRidePage from './pages/EditRidePage'
 import RideDetailsPage from './pages/RideDetailsPage'
 import NotificationsPage from './pages/NotificationsPage'
 import HistoryPage from './pages/HistoryPage'
+import RatingsPage from './pages/RatingsPage'
 import MessagesPage from './pages/MessagesPage'
+import PayoutsPage from './pages/PayoutsPage'
+import NotFoundPage from './pages/NotFoundPage'
 import { GuestOnly, RequireAuth } from './components/RouteGuards'
 import { UpdatesProvider } from './components/UpdatesProvider'
 
@@ -43,12 +45,14 @@ function App() {
           <Route path="/rides/:rideId" element={<RequireAuth><RideDetailsPage /></RequireAuth>} />
           <Route path="/rides/:rideId/edit" element={<RequireAuth><EditRidePage /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
-          <Route path="/map" element={<RequireAuth><MapPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           <Route path="/history" element={<RequireAuth><HistoryPage /></RequireAuth>} />
+          <Route path="/ratings" element={<RequireAuth><RatingsPage /></RequireAuth>} />
           <Route path="/messages" element={<RequireAuth><MessagesPage /></RequireAuth>} />
           <Route path="/messages/:chatId" element={<RequireAuth><MessagesPage /></RequireAuth>} />
           <Route path="/requests/:requestId/pay" element={<RequireAuth><PaymentPage /></RequireAuth>} />
+          <Route path="/payouts" element={<RequireAuth><PayoutsPage /></RequireAuth>} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </UpdatesProvider>
     </BrowserRouter>

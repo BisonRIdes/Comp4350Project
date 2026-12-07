@@ -15,7 +15,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import SessionLocal
 from main import app
-from models import ChatRecord, Payment, Ride, RideDetour, RideRegistration, RideRequest, User
+from models import (
+    ChatRecord,
+    DriverPayoutAccount,
+    Payment,
+    Rating,
+    Ride,
+    RideDetour,
+    RideRegistration,
+    RideRequest,
+    User,
+)
 from schemas import GeoJSONPoint
 from util.chat_utils import find_or_create
 from util.security import hash_password
@@ -30,6 +40,8 @@ DETOUR_POINTS = [
     {"type": "Point", "coordinates": [-97.16, 49.85]},  # Walmart
 ]
 STRIPE_WEBHOOK_SECRET = "whsec_test"
+# when make_ride's rides leave unless a test says otherwise (in the past, so they can be rated)
+RIDE_TIME = datetime(2026, 11, 1, 14, 30, tzinfo=UTC)
 
 
 def new_id() -> str:
@@ -64,12 +76,17 @@ async def make_user(
         return user.id
 
 
-async def make_ride(driver_id: str, seats: int = 2, price_cents: int | None = None) -> str:
+async def make_ride(
+    driver_id: str,
+    seats: int = 2,
+    price_cents: int | None = None,
+    departure_time: datetime = RIDE_TIME,
+) -> str:
     async with SessionLocal() as db:
         ride = Ride(
             driver_id=driver_id,
             origin_point=POINT,
-            departure_time=datetime(2026, 11, 1, 14, 30, tzinfo=UTC),
+            departure_time=departure_time,
             seats=seats,
             price_cents=price_cents,
         )
@@ -78,9 +95,13 @@ async def make_ride(driver_id: str, seats: int = 2, price_cents: int | None = No
         return ride.id
 
 
-async def make_request(ride_id: str, rider_id: str, status: str = "pending") -> str:
+async def make_request(
+    ride_id: str, rider_id: str, status: str = "pending", detour_point: dict | None = None
+) -> str:
     async with SessionLocal() as db:
-        req = RideRequest(ride_id=ride_id, rider_id=rider_id, status=status)
+        req = RideRequest(
+            ride_id=ride_id, rider_id=rider_id, status=status, detour_point=detour_point
+        )
         db.add(req)
         await db.commit()
         return req.id
@@ -90,6 +111,35 @@ async def make_registration(ride: str, rider: str):
     async with SessionLocal() as db:
         reg = RideRegistration(ride_id=ride, rider_id=rider)
         db.add(reg)
+        await db.commit()
+
+
+async def make_rating(
+    ride_id: str,
+    rater_id: str,
+    ratee_id: str,
+    ratee_role: str,
+    stars: int,
+    comment: str | None = None,
+    saved_at: datetime | None = None,
+):
+    """Save a rating straight to the DB, skipping the rules the API checks.
+
+    `saved_at` sets when it was created and last changed; leave it out for now.
+    """
+    async with SessionLocal() as db:
+        rating = Rating(
+            ride_id=ride_id,
+            rater_id=rater_id,
+            ratee_id=ratee_id,
+            ratee_role=ratee_role,
+            stars=stars,
+            comment=comment,
+        )
+        if saved_at is not None:
+            rating.created_at = saved_at
+            rating.updated_at = saved_at
+        db.add(rating)
         await db.commit()
 
 
@@ -123,6 +173,13 @@ async def find_or_create_chat(
         return await find_or_create(db, ride_id, kind, rider_key, response)
 
 
+async def make_payout_account(driver_id: str):
+    """A driver who has started setting up payouts (FakeStripe decides how far they got)."""
+    async with SessionLocal() as db:
+        db.add(DriverPayoutAccount(user_id=driver_id, stripe_account_id=f"acct_{driver_id}"))
+        await db.commit()
+
+
 async def make_payment(request_id: str, status: str = "unpaid", amount_cents: int = 500):
     async with SessionLocal() as db:
         db.add(
@@ -146,6 +203,9 @@ class FakeStripe:
         self.status = "requires_payment_method"
         self.amount = 0
         self.calls: list[tuple] = []
+        # a driver's Stripe account: whether Stripe can send them money, and if they filled the form
+        self.transfers = "active"
+        self.details_submitted = True
 
     def intent(self, intent_id: str) -> SimpleNamespace:
         return SimpleNamespace(
@@ -155,8 +215,10 @@ class FakeStripe:
             amount=self.amount,
         )
 
-    async def start_payment(self, request_id: str, amount_cents: int) -> SimpleNamespace:
-        self.calls.append(("start", request_id, amount_cents))
+    async def start_payment(
+        self, request_id: str, amount_cents: int, driver_account_id: str
+    ) -> SimpleNamespace:
+        self.calls.append(("start", request_id, amount_cents, driver_account_id))
         self.amount = amount_cents
         return self.intent(f"pi_{request_id}")
 
@@ -174,6 +236,23 @@ class FakeStripe:
 
     async def refund_payment(self, intent_id: str) -> None:
         self.calls.append(("refund", intent_id))
+
+    async def create_driver_account(self, user_id: str, email: str) -> SimpleNamespace:
+        self.calls.append(("create_account", user_id))
+        return SimpleNamespace(id=f"acct_{user_id}")
+
+    async def get_account(self, account_id: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            id=account_id,
+            capabilities={"transfers": self.transfers},
+            details_submitted=self.details_submitted,
+        )
+
+    async def onboarding_link(self, account_id: str, return_url: str) -> str:
+        return f"https://connect.stripe.com/setup/{account_id}?return={return_url}"
+
+    async def dashboard_link(self, account_id: str) -> str:
+        return f"https://connect.stripe.com/express/{account_id}"
 
 
 def stripe_signature(payload: str, secret: str = STRIPE_WEBHOOK_SECRET) -> str:

@@ -1,17 +1,23 @@
 import { Link } from 'react-router'
 import { usePlaceName } from '../hooks/usePlaceName'
 import { useRespondToRequest } from '../hooks/useRespondToRequest'
+import { useUserRating } from '../hooks/useUserRating'
 import type { RideRequestDetails } from '../lib/rideRequests'
 import { DESTINATION, formatDeparture } from '../lib/rides'
 import { errorNotice, primaryButton, secondaryButton } from '../styles'
 import { Icon } from './Icon'
 import { icons } from './icons'
+import { ProfileName } from './ProfileDialog'
+import { StarAverage } from './StarDisplay'
 
-// One rider asking to join one of the driver's rides, with Accept and Decline.
+// One rider asking to join one of the driver's rides, with Accept and Decline. The rider's rating
+// as a rider helps the driver decide; their name opens their card with comments as a rider.
 export function IncomingRequestCard({ request }: { request: RideRequestDetails }) {
   const { accept, decline, busy, error } = useRespondToRequest(request.id)
   const from = usePlaceName(request.origin_point.coordinates)
   const route = from ? `${from} → ${DESTINATION}` : DESTINATION
+  // Left out while loading or if it fails; the card works the same without it.
+  const { rating } = useUserRating(request.rider_id, 'rider')
 
   return (
     <article className="rounded-3xl bg-white p-4 ring-1 ring-black/10 sm:p-5">
@@ -20,14 +26,22 @@ export function IncomingRequestCard({ request }: { request: RideRequestDetails }
           {request.rider_username.charAt(0).toUpperCase()}
         </span>
         <div className="min-w-0">
-          <p className="text-[17px] font-semibold tracking-tight">
-            {request.rider_username} <span className="font-normal text-subtle">wants to join your ride</span>
+          <p className="flex flex-wrap items-center gap-x-2 text-[17px] tracking-tight">
+            <span className="font-semibold">
+              <ProfileName userId={request.rider_id} username={request.rider_username} role="rider" />
+            </span>
+            {rating && <StarAverage average={rating.as_rider.average} count={rating.as_rider.count} />}
+            <span className="text-subtle">wants to join your ride</span>
           </p>
           <p className="mt-0.5 truncate text-sm text-subtle">{route}</p>
           <p className="mt-0.5 text-sm text-subtle">
             {formatDeparture(request.departure_time)} ·{' '}
-            <Link to={`/rides/${request.ride_id}`} className="font-medium text-ink underline-offset-4 hover:underline">
-              View ride
+            <Link
+              to={`/rides/${request.ride_id}?request=${encodeURIComponent(request.id)}`}
+              state={{ from: 'notifications', request }}
+              className="font-medium text-ink underline-offset-4 hover:underline"
+            >
+              Preview ride
             </Link>
           </p>
         </div>

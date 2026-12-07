@@ -60,6 +60,8 @@ jobs:
       - run: npm ci
       - name: Lint
         run: npm run lint
+      - name: Test
+        run: npm test
       # Same build Vercel runs (tsc type check + vite build).
       - name: Build
         run: npm run build
@@ -92,6 +94,33 @@ jobs:
           -e API_KEY=ci -e JWT_SECRET=ci-only-secret-that-is-at-least-32-bytes
           -e DATABASE_URL=sqlite+aiosqlite:///./ci.db
           bisonrides-api python -c "import main"
+
+  publish-image:
+    needs: [backend, security, docker]
+    # Only merged code that passed every check is published: pushes to dev get the `dev` tag,
+    # pushes to main get `latest`, and every image is also tagged with its commit.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: dockerhub
+      url: https://hub.docker.com/r/${{ vars.DOCKERHUB_USERNAME }}/bisonrides-api
+    env:
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+      CHANNEL: ${{ github.ref_name == 'main' && 'latest' || 'dev' }}
+    steps:
+      - uses: actions/checkout@v7
+      # Same Dockerfile and commit the docker job just built and tested.
+      - name: Build the backend image
+        run: >-
+          docker build backend
+          -t "$DOCKERHUB_USERNAME/bisonrides-api:$GITHUB_SHA"
+          -t "$DOCKERHUB_USERNAME/bisonrides-api:$CHANNEL"
+      - name: Log in to Docker Hub
+        run: echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push the image
+        run: docker push --all-tags "$DOCKERHUB_USERNAME/bisonrides-api"
 
   deploy-backend:
     needs: [backend, security, docker]

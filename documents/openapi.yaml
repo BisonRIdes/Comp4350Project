@@ -34,7 +34,9 @@ tags:
   - name: Requests
   - name: Updates
   - name: Payments
+  - name: Payouts
   - name: Chats
+  - name: Ratings
 
 paths:
   /auth/login:
@@ -66,6 +68,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "429":
+          description: 5 failed logins for this email in the last 15 minutes. Try again later.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /auth/verify:
     post:
@@ -157,6 +164,35 @@ paths:
               schema: { $ref: "#/components/schemas/User" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+    patch:
+      tags: [Users]
+      operationId: updateCurrentUser
+      summary: The logged-in student edits their own account (partial update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200":
+          description: The updated account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: >-
+            `new_password` was sent without the right `current_password`. Nothing is changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Another account already has that username
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /rides:
     get:
       tags: [Rides]
@@ -213,6 +249,9 @@ paths:
       tags: [Rides]
       operationId: updateRide
       summary: The ride's driver updates it (partial update)
+      description: |
+        If `departure_time` or `origin_point` actually changes, every accepted rider is emailed
+        about it. Seats and price changes send no email. Every edit is logged.
       requestBody:
         required: true
         content:
@@ -236,18 +275,25 @@ paths:
     delete:
       tags: [Rides]
       operationId: deleteRide
-      summary: The ride's driver deletes it
+      summary: The ride's driver cancels it
+      description: |
+        Riders who paid are refunded in full and unpaid payments are cancelled. Then the ride, its
+        requests, seats and detours are removed, and every rider who asked to join (accepted or
+        pending) gets a "ride cancelled" email. Stripe is asked first: if a refund fails, nothing
+        is removed and the driver can try again. A ride with accepted riders can't be cancelled
+        less than 12 hours before it leaves.
       responses:
         "204":
-          description: Ride deleted, along with its pending requests
+          description: Ride cancelled, riders refunded and emailed
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/NotYourRide" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: The ride has accepted riders and cannot be deleted
+          description: The ride has accepted riders and leaves in less than 12 hours
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/PaymentProviderError" }
 
   /rides/{ride_id}/requests:
     parameters:
@@ -292,49 +338,49 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }      
 
   /rides/{ride_id}/detours:
-  get:
-    summary: Get all detours for a ride
-    description: >
-      Retrieves all detour points associated with a specific ride.
-      Access is restricted to the ride's driver and registered riders.
-      Detours are ordered by distance from the University of Manitoba,
-      from furthest to closest.
-    operationId: get_detours
-    tags: [Rides]
-    parameters:
-      - name: ride_id
-        in: path
-        required: true
-        description: The unique ID of the ride.
-        schema:
-          type: string
-    responses:
-      '200':
-        description: Successfully retrieved the ride's detours.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RideDetours'
-      '403':
-        description: The authenticated user is neither the ride's driver nor a registered rider.
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                detail:
-                  type: string
-                  example: not authorized to see detours for this ride
-      '404':
-        description: The requested ride does not exist.
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                detail:
-                  type: string
-                  example: Ride not found
+    get:
+      summary: Get all detours for a ride
+      description: >
+        Retrieves all detour points associated with a specific ride.
+        Access is restricted to the ride's driver and registered riders.
+        Detours are ordered by distance from the University of Manitoba,
+        from furthest to closest.
+      operationId: get_detours
+      tags: [Rides]
+      parameters:
+        - name: ride_id
+          in: path
+          required: true
+          description: The unique ID of the ride.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successfully retrieved the ride's detours.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RideDetours'
+        '403':
+          description: The authenticated user is neither the ride's driver nor a registered rider.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                    example: not authorized to see detours for this ride
+        '404':
+          description: The requested ride does not exist.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                    example: Ride not found
 
   /requests/mine:
     get:
@@ -463,7 +509,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: The driver hasn't accepted the request, or the ride has no price
+          description: The driver hasn't accepted the request, the ride has no price, or the driver hasn't finished setting up payouts
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -493,6 +539,59 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /payouts/me:
+    get:
+      tags: [Payouts]
+      operationId: readPayoutStatus
+      summary: Whether the logged-in driver can be paid yet
+      description: Riders can only pay for seats on a driver's rides once this is `active`.
+      responses:
+        "200":
+          description: The driver's payout status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayoutStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotADriver" }
+        "502": { $ref: "#/components/responses/PaymentProviderError" }
+  /payouts/onboarding:
+    post:
+      tags: [Payouts]
+      operationId: startPayoutOnboarding
+      summary: Start or continue setting up payouts
+      description: |
+        Creates the driver's Stripe Express account the first time, then returns a one-time link to
+        Stripe's onboarding form. Stripe collects their identity and the bank account or debit card
+        they're paid to, then sends them back to the app's `/payouts` page.
+      responses:
+        "200":
+          description: Link to Stripe's onboarding form
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotADriver" }
+        "502": { $ref: "#/components/responses/PaymentProviderError" }
+        "503": { $ref: "#/components/responses/PaymentsNotSetUp" }
+  /payouts/dashboard:
+    post:
+      tags: [Payouts]
+      operationId: openPayoutDashboard
+      summary: A one-time link into the driver's Stripe Express dashboard
+      responses:
+        "200":
+          description: Link to the driver's Stripe dashboard
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/NotADriver" }
+        "409":
+          description: The driver hasn't filled in Stripe's onboarding form yet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/PaymentProviderError" }
   /payments/webhook:
     post:
       tags: [Payments]
@@ -535,8 +634,9 @@ paths:
       operationId: getUpdates
       summary: Get everything needed to refresh the page for the logged-in user
       description: |
-        Returns pending requests waiting on this user (as a driver) and requests
-        this user made (as a rider) that have since been accepted or declined.
+        Returns pending requests waiting on this user (as a driver), requests
+        this user made (as a rider) that have since been accepted or declined,
+        and how many people from rides that have left they still have to rate.
       responses:
         "200":
           description: Updates for the logged-in user
@@ -557,7 +657,8 @@ paths:
         rider may omit rider_id; their identity is taken from the login token.
         The driver must specify the registered rider_id. The participants are
         the ride's driver and the specified registered rider. Returns the
-        existing chat if one already exists for this ride and rider.
+        existing chat if one already exists for this ride and rider. Chats
+        become unavailable 48 hours after the ride's departure time.
       requestBody:
         required: true
         content:
@@ -589,7 +690,8 @@ paths:
       description: |
         The caller must be the ride's driver or a registered rider. The group
         consists of the driver and registered riders; returns the existing chat
-        if one already exists for the ride.
+        if one already exists for the ride. Chats become unavailable 48 hours
+        after the ride's departure time.
       responses:
         "200":
           description: Existing group chat
@@ -611,7 +713,7 @@ paths:
       tags: [Chats]
       operationId: listChats
       summary: List the logged-in user's chats
-      description: Only chats the caller may access are returned.
+      description: Only chats the caller may access are returned; chats expire 48 hours after departure.
       responses:
         "200":
           description: Chats accessible to the logged-in user
@@ -631,7 +733,8 @@ paths:
       summary: Get a page of messages in a chat
       description: |
         Only current chat participants may read messages. Messages are returned
-        newest first; pass `next_cursor` to fetch older messages.
+        newest first; pass `next_cursor` to fetch older messages. Access ends
+        48 hours after the ride's departure time.
       parameters:
         - name: cursor
           in: query
@@ -656,7 +759,8 @@ paths:
       summary: Send a message to a chat
       description: |
         Only current chat participants may send messages. The sender is determined
-        from the login token, not the request body.
+        from the login token, not the request body. Access ends 48 hours after
+        the ride's departure time.
       requestBody:
         required: true
         content:
@@ -672,6 +776,168 @@ paths:
         "403": { $ref: "#/components/responses/ChatForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+
+  /rides/{ride_id}/ratings/{ratee_id}:
+    parameters:
+      - $ref: "#/components/parameters/RideId"
+      - name: ratee_id
+        in: path
+        required: true
+        description: The person being rated
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Ratings]
+      operationId: saveRating
+      summary: Rate the driver or a rider on your ride, or change that rating
+      description: |
+        The rater is whoever is logged in. The driver rates each accepted rider; an accepted rider
+        rates the driver and the other accepted riders on the same ride. Nobody rates themselves,
+        and a rating belongs to one ride.
+
+        Open from the moment the driver accepts the rider, so before, during and after the
+        trip (e.g. for rudeness in the chat). One rating per person per ride: the first call
+        creates it, later calls replace its stars and comment. Leaving out `comment` on a change
+        removes the old one. Only while both people are on the ride: after a rider cancels,
+        neither side can create or change a rating for that ride, but existing ones stay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveRatingRequest" }
+      responses:
+        "200":
+          description: Rating changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Rating" }
+        "201":
+          description: Rating created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Rating" }
+        "400":
+          description: The user tried to rate themselves
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: |
+            The logged-in user isn't on this ride (as its driver or an accepted rider), or the
+            person they're rating isn't on it (e.g. someone from another ride, or who cancelled)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The same rating was created from another tab at the same moment. Try again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /rides/{ride_id}/ratings/mine:
+    parameters:
+      - $ref: "#/components/parameters/RideId"
+    get:
+      tags: [Ratings]
+      operationId: listMyRatingsForRide
+      summary: The ratings the logged-in user has given on this ride
+      description: For filling in the rating form when changing a rating. Empty if none yet.
+      responses:
+        "200":
+          description: This user's ratings on the ride
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Rating" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /rides/{ride_id}/ratings/people:
+    parameters:
+      - $ref: "#/components/parameters/RideId"
+    get:
+      tags: [Ratings]
+      operationId: listPeopleToRate
+      summary: Everyone the logged-in user can rate on this ride
+      description: |
+        The driver gets each accepted rider; an accepted rider gets the driver and the other
+        accepted riders (never themselves). The driver comes first, then riders by username.
+        Uses the same rule as saving a rating, so everyone listed can be rated. Each person comes with the logged-in user's own rating of them on
+        this ride, or null; other people's ratings are never included. Works before, during and
+        after the trip. A driver with no accepted riders gets an empty list.
+      responses:
+        "200":
+          description: People the user can rate
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RateablePerson" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: |
+            The logged-in user isn't on this ride (not its driver or an accepted rider, e.g. a
+            pending, declined or cancelled rider)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /ratings/pending:
+    get:
+      tags: [Ratings]
+      operationId: listPendingRatings
+      summary: Reminders of who the logged-in user hasn't rated yet
+      description: |
+        Across every ride the user drove or was accepted on that has already left: everyone on it
+        they can rate and haven't yet (as the driver, each accepted rider; as a rider, the driver
+        and the other accepted riders). Rating is open earlier, from acceptance, but rides that
+        haven't left aren't listed. Newest ride first, then the driver before riders by username.
+      responses:
+        "200":
+          description: People to rate
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PendingRating" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /users/{user_id}/rating:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [Ratings]
+      operationId: getUserRating
+      summary: How a user has been rated as a driver and as a rider
+      description: |
+        The two roles are averaged separately. Comments never say who wrote them.
+        Without `role`, `recent_comments` mixes both roles (e.g. for the user's own profile).
+        With `role`, it holds only comments about them in that role (e.g. `driver` when deciding
+        whether to ride with them), so the other role's comments can't take up the spots.
+        The averages always cover both roles.
+      parameters:
+        - name: role
+          in: query
+          required: false
+          description: Only return comments about the user in this role
+          schema: { $ref: "#/components/schemas/RatingRole" }
+      responses:
+        "200":
+          description: The user's rating summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserRating" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`role` is something other than `driver` or `rider`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
 components:
   securitySchemes:
@@ -699,6 +965,11 @@ components:
       schema: { type: string, format: uuid }
     ChatId:
       name: chat_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: user_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -734,6 +1005,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    NotADriver:
+      description: Only drivers get paid out
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     PaymentsNotSetUp:
       description: The server has no Stripe keys (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`)
       content:
@@ -752,7 +1028,8 @@ components:
         A chat associated with a ride. A personal chat includes the driver and
         its registered rider; a group chat includes the driver and all registered
         riders. Access follows current registrations, so cancelling a ride
-        registration removes chat access.
+        registration removes chat access. The ride's pickup coordinates and
+        departure time are included to identify the ride in chat lists.
       required: [id, ride_id, type, participant_ids, participants]
       properties:
         id: { type: string, format: uuid }
@@ -767,6 +1044,17 @@ components:
           description: Current usernames for the participants, in the same order as participant_ids.
           type: array
           items: { $ref: "#/components/schemas/ChatParticipant" }
+        origin_point:
+          description: Pickup coordinates for the associated ride.
+          anyOf:
+            - $ref: "#/components/schemas/GeoJSONPoint"
+            - type: "null"
+          default: null
+        departure_time:
+          description: Departure time of the associated ride.
+          type: [string, "null"]
+          format: date-time
+          default: null
 
     ChatParticipant:
       type: object
@@ -872,6 +1160,25 @@ components:
           description: Must have an uppercase letter, a lowercase letter, a number and a symbol.
         is_driver: { type: boolean, default: false }
 
+    UpdateUserRequest:
+      type: object
+      description: >-
+        Send at least one of `username`, `is_driver` or `new_password`.
+        `current_password` on its own changes nothing.
+      properties:
+        username: { type: string, minLength: 3, maxLength: 36, description: Must be unique }
+        is_driver: { type: boolean }
+        current_password:
+          type: string
+          format: password
+          description: Required with `new_password`.
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          description: Same rules as signup. Must have an uppercase letter, a lowercase letter, a number and a symbol.
+
     GeoJSONPoint:
       type: object
       required: [type, coordinates]
@@ -889,7 +1196,18 @@ components:
     Ride:
       type: object
       required:
-        [id, driver_id, driver_username, origin_point, departure_time, seats, price_cents, seats_left]
+        [
+          id,
+          driver_id,
+          driver_username,
+          origin_point,
+          departure_time,
+          seats,
+          price_cents,
+          seats_left,
+          driver_rating,
+          driver_rating_count,
+        ]
       properties:
         id: { type: string, format: uuid }
         driver_id: { type: string, format: uuid }
@@ -904,11 +1222,20 @@ components:
           type: integer
           minimum: 0
           description: Seats not yet taken by accepted riders, whether they've paid or not. 0 means the ride is full.
+        driver_rating:
+          type: [number, "null"]
+          minimum: 1
+          maximum: 5
+          description: The driver's average stars from riders, across all their rides, rounded to one decimal. Null until a rider rates them.
+        driver_rating_count:
+          type: integer
+          minimum: 0
+          description: How many rider ratings `driver_rating` is based on
 
     CreateRideRequest:
       type: object
       description: The driver is whoever is logged in.
-      required: [origin_point, departure_time]
+      required: [origin_point, departure_time, price_cents]
       properties:
         origin_point: { $ref: "#/components/schemas/GeoJSONPoint" }
         departure_time: { type: string, format: date-time }
@@ -920,6 +1247,7 @@ components:
 
     UpdateRideRequest:
       type: object
+      description: Leave a field out to keep it. null is rejected with 422.
       minProperties: 1
       properties:
         origin_point: { $ref: "#/components/schemas/GeoJSONPoint" }
@@ -942,6 +1270,7 @@ components:
         ride_id: { type: string, format: uuid }
         rider_id: { type: string, format: uuid }
         status: { $ref: "#/components/schemas/RequestStatus" }
+        detour_point: { $ref: "#/components/schemas/GeoJSONPoint" }
 
     RideRequestDetails:
       description: A ride request with who asked, who drives, and when and where the ride leaves.
@@ -991,8 +1320,14 @@ components:
 
     Updates:
       type: object
-      required: [pending_requests, request_updates]
+      required: [pending_requests, request_updates, ratings_to_rate]
       properties:
+        ratings_to_rate:
+          type: integer
+          minimum: 0
+          description: |
+            How many people from rides that have left this user hasn't rated yet, for a badge.
+            Always the length of `GET /ratings/pending`.
         pending_requests:
           type: array
           description: Requests on this user's rides that are still waiting for a response (driver view)
@@ -1001,6 +1336,116 @@ components:
           type: array
           description: This user's requests that have been accepted or declined (rider view)
           items: { $ref: "#/components/schemas/RideRequestDetails" }
+
+    PayoutStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [not_started, incomplete, active]
+          description: "`active`: Stripe can send this driver money, so riders can pay for seats on their rides."
+
+    Link:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri, description: A one-time Stripe link to open in the browser }
+
+    RatingRole:
+      type: string
+      enum: [driver, rider]
+      description: The rated person's role on the ride
+
+    SaveRatingRequest:
+      type: object
+      description: The rater is whoever is logged in, and the person rated is in the URL.
+      required: [stars]
+      properties:
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        comment:
+          type: [string, "null"]
+          maxLength: 500
+          description: Optional. Trimmed; a blank comment is saved as null. Replaces any earlier comment.
+
+    Rating:
+      type: object
+      required:
+        [id, ride_id, rater_id, ratee_id, ratee_role, stars, comment, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        ride_id: { type: string, format: uuid }
+        rater_id: { type: string, format: uuid }
+        ratee_id: { type: string, format: uuid }
+        ratee_role: { $ref: "#/components/schemas/RatingRole" }
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time, description: When the stars or comment last changed }
+
+    RateablePerson:
+      type: object
+      description: |
+        Someone the logged-in user can rate on a ride. Only their id, username and role, never
+        their email or other people's ratings of them.
+      required: [user_id, username, role, my_rating]
+      properties:
+        user_id: { type: string, format: uuid }
+        username: { type: string }
+        role: { $ref: "#/components/schemas/RatingRole" }
+        my_rating:
+          oneOf:
+            - $ref: "#/components/schemas/Rating"
+            - type: "null"
+          description: The logged-in user's own rating of this person on this ride, or null if not rated yet
+
+    PendingRating:
+      type: object
+      description: Someone the logged-in user shared a ride with and hasn't rated yet.
+      required: [ride_id, departure_time, user_id, username, role, your_role]
+      properties:
+        ride_id: { type: string, format: uuid }
+        departure_time: { type: string, format: date-time, description: When the ride left }
+        user_id: { type: string, format: uuid, description: The person to rate }
+        username: { type: string }
+        role: { $ref: "#/components/schemas/RatingRole" }
+        your_role:
+          $ref: "#/components/schemas/RatingRole"
+          description: The logged-in user's own role on that ride (whether they drove or rode)
+
+    RatingStats:
+      type: object
+      required: [average, count]
+      properties:
+        average:
+          type: [number, "null"]
+          minimum: 1
+          maximum: 5
+          description: Average stars rounded to one decimal. Null when there are no ratings.
+        count: { type: integer, minimum: 0 }
+
+    RatingComment:
+      type: object
+      description: A comment left with a rating. Who wrote it is not included.
+      required: [stars, comment, role, updated_at]
+      properties:
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        role: { $ref: "#/components/schemas/RatingRole" }
+        updated_at: { type: string, format: date-time, description: When the rating last changed }
+
+    UserRating:
+      type: object
+      required: [user_id, as_driver, as_rider, recent_comments]
+      properties:
+        user_id: { type: string, format: uuid }
+        as_driver: { $ref: "#/components/schemas/RatingStats" }
+        as_rider: { $ref: "#/components/schemas/RatingStats" }
+        recent_comments:
+          type: array
+          maxItems: 5
+          description: The most recently changed comments in either role, newest first
+          items: { $ref: "#/components/schemas/RatingComment" }
 
     Payment:
       type: object

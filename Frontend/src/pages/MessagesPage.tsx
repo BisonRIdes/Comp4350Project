@@ -4,9 +4,14 @@ import { DashboardNavbar } from '../components/DashboardNavbar'
 import { ApiError } from '../lib/api'
 import { getUser } from '../lib/auth'
 import { createPersonalChat, fetchChats, fetchMessages, sendMessage, type Chat, type ChatMessage } from '../lib/chats'
+import { reversePlace } from '../lib/places'
+import { formatDeparture } from '../lib/rides'
+import { computeTimeInMilliseconds } from '../lib/timeConverter'
 import { errorNotice, headingClass, inputClass, primaryButton } from '../styles'
 
-const refreshInterval = 15_000
+const refreshInterval = 1_000
+const chatLifetimeMs = computeTimeInMilliseconds(48)
+const expiryWarningWindowMs = computeTimeInMilliseconds(24)
 
 function messageError(error: unknown) {
   if (error instanceof ApiError) {
@@ -28,8 +33,17 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   )
 }
 
-function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
+function ChatPanel({
+  chat,
+  userId,
+  onChatCreated,
+}: {
+  chat: Chat
+  userId: string
+  onChatCreated: () => void
+}) {
   const navigate = useNavigate()
+  const [now, setNow] = useState(() => Date.now())
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -41,6 +55,16 @@ function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
   const [refreshError, setRefreshError] = useState('')
   const [unavailable, setUnavailable] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const departureTime = chat.departure_time ? Date.parse(chat.departure_time) : Number.NaN
+  const hasDepartureTime = Number.isFinite(departureTime)
+  const rideHasEnded = hasDepartureTime && now >= departureTime
+  const expiresAt = departureTime + chatLifetimeMs
+  const chatExpiresSoon = rideHasEnded && now < expiresAt && now >= expiresAt - expiryWarningWindowMs
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -81,10 +105,17 @@ function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
     }
 
     void refresh()
-    const timer = window.setInterval(refresh, refreshInterval)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, refreshInterval)
+    const handleVisibilityChange = () => {
+      if (!document.hidden) void refresh()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
       active = false
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [chat.id, attempt])
 
@@ -127,6 +158,11 @@ function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
     setError('')
     try {
       const personal = await createPersonalChat(chat.ride_id, riderId)
+
+      // Refresh the conversations list
+      onChatCreated()
+
+      // Navigate to the newly created private chat
       navigate(`/messages/${encodeURIComponent(personal.id)}`)
     } catch (error_) {
       setError(messageError(error_))
@@ -143,6 +179,12 @@ function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
       <Link to={`/rides/${encodeURIComponent(chat.ride_id)}`} className="mt-1 inline-block break-all text-sm text-subtle underline-offset-4 hover:underline">
         Ride details
       </Link>
+      {(rideHasEnded || chatExpiresSoon) && (
+        <div role="status" aria-live="polite" className="mt-4 space-y-2 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">
+          {rideHasEnded && <p>This ride has ended.</p>}
+          {chatExpiresSoon && <p>This chat will expire within 24 hours.</p>}
+        </div>
+      )}
 
       {chat.type === 'group' && chat.participants[0]?.id === userId && chat.participants.length > 1 && (
         <div className="mt-4 border-t border-black/10 pt-4">
@@ -180,7 +222,7 @@ function ChatPanel({ chat, userId }: { chat: Chat; userId: string }) {
             </button>
           )}
           {messages.length === 0 && !error && !refreshError && <p className="py-10 text-center text-sm text-subtle">No messages yet. Say hello!</p>}
-          {messages.map((message) => {
+          {!unavailable && messages.map((message) => {
             const own = message.sender_id === userId
             return (
               <div key={message.id} className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
@@ -221,19 +263,33 @@ export default function MessagesPage() {
   const { chatId } = useParams()
   const user = getUser()
   const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<{ chatId: string | undefined; attempt: number; chats: Chat[]; error: string } | null>(null)
+  const [result, setResult] = useState<{ attempt: number; chats: Chat[]; error: string } | null>(null)
+  const [rideOrigins, setRideOrigins] = useState<Record<string, string | null>>({})
 
   useEffect(() => {
     let active = true
     fetchChats().then((items) => {
-      if (active) setResult({ chatId, attempt, chats: items, error: '' })
+      if (!active) return
+      setResult({ attempt, chats: items, error: '' })
+      const rides = new Map(items.map((chat) => [chat.ride_id, chat.origin_point?.coordinates]))
+      for (const [rideId, coordinates] of rides) {
+        if (!coordinates) {
+          setRideOrigins((current) => ({ ...current, [rideId]: null }))
+          continue
+        }
+        void reversePlace(coordinates).then((place) => {
+          if (active) setRideOrigins((current) => ({ ...current, [rideId]: place?.label ?? null }))
+        }).catch(() => {
+          if (active) setRideOrigins((current) => ({ ...current, [rideId]: null }))
+        })
+      }
     }).catch((error_: unknown) => {
-      if (active) setResult({ chatId, attempt, chats: [], error: messageError(error_) })
+      if (active) setResult({ attempt, chats: [], error: messageError(error_) })
     })
     return () => { active = false }
-  }, [chatId, attempt])
+  }, [attempt])
 
-  const current = result && result.chatId === chatId && result.attempt === attempt ? result : null
+  const current = result && result.attempt === attempt ? result : null
   const chats = current?.chats ?? []
   const error = current?.error ?? ''
   const loading = !current
@@ -270,9 +326,14 @@ export default function MessagesPage() {
                       <Link to={`/messages/${encodeURIComponent(chat.id)}`} aria-current={chat.id === chatId ? 'page' : undefined}
                         className={`block rounded-2xl p-4 ring-1 ring-black/10 hover:bg-mist ${chat.id === chatId ? 'bg-mist' : ''}`}>
                         <span className="block font-medium">{chat.type === 'group' ? 'Ride group' : 'Personal chat'}</span>
-                        <span className="block break-all text-sm text-subtle">Ride</span>
+                        <span className="block break-all text-sm text-subtle">
+                          {rideOrigins[chat.ride_id] === undefined
+                            ? 'Loading ride…'
+                            : `${rideOrigins[chat.ride_id] ?? 'Pickup location unavailable'}`}
+                          {chat.departure_time && ` · ${formatDeparture(chat.departure_time)}`}
+                        </span>
                         {chat.type === 'personal' && (
-                          <span className="block break-all text-sm text-subtle">
+                          <span className="mt-2 inline-flex max-w-full break-all rounded-full bg-ink px-3 py-1 text-xs font-medium text-white">
                             {chat.participants.find((participant) => participant.id !== user?.id)?.username ?? 'Unknown participant'}
                           </span>
                         )}
@@ -283,11 +344,23 @@ export default function MessagesPage() {
               )}
             </section>
             {chatId ? (
-              selected && user ? <ChatPanel key={selected.id} chat={selected} userId={user.id} /> : (
-                <p role="alert" className="rounded-3xl bg-mist p-6 text-subtle">This chat is unavailable or you no longer have access. <Link to="/messages" className="underline">Back to conversations</Link></p>
+              selected && user ? (
+                <ChatPanel
+                  key={selected.id}
+                  chat={selected}
+                  userId={user.id}
+                  onChatCreated={() => setAttempt((value) => value + 1)}
+                />
+              ) : (
+                <p role="alert" className="rounded-3xl bg-mist p-6 text-subtle">
+                  This chat is unavailable or you no longer have access.
+                  <Link to="/messages" className="underline">Back to conversations</Link>
+                </p>
               )
             ) : (
-              <p className="hidden rounded-3xl bg-mist p-6 text-subtle md:block">Choose a conversation to view messages.</p>
+              <p className="hidden rounded-3xl bg-mist p-6 text-subtle">
+                Choose a conversation to view messages.
+              </p>
             )}
           </div>
         )}

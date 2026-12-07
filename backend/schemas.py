@@ -7,13 +7,19 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from util.constants import (
+    MAX_STARS,
     MESSAGE_LENGTH,
     MIN_PRICE_CENTS,
+    MIN_STARS,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
+    RATING_COMMENT_LENGTH,
     STUDENT_EMAIL_DOMAIN,
     USERNAME_LENGTH,
 )
+
+# the role a rated person had on the ride
+RatingRole = Literal["driver", "rider"]
 
 EMAIL_REGEX: Final = r"(?<!\S)[^@\s]+@[^@\s]+\.[^@\s]+(?!\S)"
 """Matches an email address in the format `[username]@[domain].[root_domain]`.
@@ -43,6 +49,14 @@ class GeoJSONPoint(BaseModel):
     coordinates: list[float] = Field(min_length=2, max_length=2)  # [lng, lat]
 
 
+class RatingStats(BaseModel):
+    """A user's average stars in one role and how many ratings it's based on."""
+
+    # None until someone rates them, rounded to one decimal
+    average: float | None
+    count: int
+
+
 class RideOut(BaseModel):
     """A ride as returned by the API."""
 
@@ -57,6 +71,9 @@ class RideOut(BaseModel):
     price_cents: int | None
     # seats not yet taken by accepted riders, whether they've paid or not
     seats_left: int
+    # what riders said about this driver, across all their rides
+    driver_rating: float | None
+    driver_rating_count: int
 
 
 class CreateRideBody(BaseModel):
@@ -66,7 +83,7 @@ class CreateRideBody(BaseModel):
     departure_time: datetime
     seats: int = Field(default=1, ge=1)
     # price per seat in cents, e.g. 500 for $5.00
-    price_cents: int | None = Field(default=None, ge=MIN_PRICE_CENTS)
+    price_cents: int = Field(ge=MIN_PRICE_CENTS)
 
 
 class UpdateRideBody(BaseModel):
@@ -76,6 +93,14 @@ class UpdateRideBody(BaseModel):
     departure_time: datetime | None = None
     seats: int | None = Field(default=None, ge=0)
     price_cents: int | None = Field(default=None, ge=MIN_PRICE_CENTS)
+
+    # None only means "not sent". An explicit null would wipe the price or break a required column
+    @field_validator("*")
+    @classmethod
+    def must_not_be_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Can't be null. Leave the field out to keep it the same")
+        return value
 
 
 class RideRequestOut(BaseModel):
@@ -135,6 +160,105 @@ class UpdatesOut(BaseModel):
 
     pending_requests: list[RideRequestDetailsOut]
     request_updates: list[RideRequestDetailsOut]
+    # people from rides that have left that this user hasn't rated yet (GET /ratings/pending)
+    ratings_to_rate: int
+
+
+class PayoutStatusOut(BaseModel):
+    """Whether a driver's payouts are set up."""
+
+    # not_started: no Stripe account yet. incomplete: Stripe still needs details from them.
+    # active: Stripe can send them money, so riders can pay for seats on their rides.
+    status: Literal["not_started", "incomplete", "active"]
+
+
+class LinkOut(BaseModel):
+    """A one-time Stripe link for the browser to open."""
+
+    url: str
+
+
+class SaveRatingBody(BaseModel):
+    """Request body for rating someone on a ride, or changing that rating.
+
+    The rater is whoever is logged in, and the person rated is in the URL.
+    """
+
+    stars: int = Field(ge=MIN_STARS, le=MAX_STARS)
+    comment: str | None = Field(default=None, max_length=RATING_COMMENT_LENGTH)
+
+    @field_validator("comment")
+    @classmethod
+    def blank_comment_is_none(cls, comment: str | None) -> str | None:
+        # an empty comment box shouldn't show up as an empty review
+        if comment is None:
+            return None
+        return comment.strip() or None
+
+
+class RatingOut(BaseModel):
+    """A rating as returned by the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    ride_id: str
+    rater_id: str
+    ratee_id: str
+    ratee_role: RatingRole
+    stars: int
+    comment: str | None
+    created_at: datetime
+    # when the stars or comment last changed
+    updated_at: datetime
+
+
+class RateablePersonOut(BaseModel):
+    """Someone the logged-in user can rate on a ride, and how they've rated them so far.
+
+    Only the user id, username and role: never their email or other people's ratings of them.
+    """
+
+    user_id: str
+    username: str
+    # their role on the ride
+    role: RatingRole
+    # the logged-in user's own rating of them on this ride, or None if not rated yet
+    my_rating: RatingOut | None
+
+
+class PendingRatingOut(BaseModel):
+    """Someone the logged-in user shared a ride with and hasn't rated yet."""
+
+    ride_id: str
+    departure_time: datetime
+    user_id: str
+    username: str
+    # their role on that ride
+    role: RatingRole
+    # the logged-in user's own role on that ride ("You drove" or "You rode")
+    your_role: RatingRole
+
+
+class RatingComment(BaseModel):
+    """A comment someone left with their rating. Who wrote it isn't shown."""
+
+    stars: int
+    comment: str
+    # the rated user's role on that ride
+    role: RatingRole
+    # when the rating was last changed
+    updated_at: datetime
+
+
+class UserRatingOut(BaseModel):
+    """How a user has been rated as a driver and as a rider."""
+
+    user_id: str
+    as_driver: RatingStats
+    as_rider: RatingStats
+    # most recently changed first
+    recent_comments: list[RatingComment]
 
 
 class PaymentOut(BaseModel):
@@ -148,6 +272,21 @@ class PaymentOut(BaseModel):
     status: Literal["unpaid", "processing", "paid"]
     # only while unpaid: lets Stripe's payment form in the browser take the card for this payment
     client_secret: str | None = None
+
+
+def check_strong_password(password: str) -> str:
+    """Raise a ValueError naming every rule the password is missing, or return it unchanged."""
+    # Each rule is (pattern the password must contain, what to call it in the error).
+    rules = [
+        (r"[A-Z]", "an uppercase letter"),
+        (r"[a-z]", "a lowercase letter"),
+        (r"[0-9]", "a number"),
+        (r"[^A-Za-z0-9]", "a symbol"),
+    ]
+    missing = [name for pattern, name in rules if not re.search(pattern, password)]
+    if missing:
+        raise ValueError(f"Password needs {', '.join(missing)}")
+    return password
 
 
 class CreateUserRequest(BaseModel):
@@ -176,17 +315,24 @@ class CreateUserRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def must_be_strong_password(cls, password: str) -> str:
-        # Each rule is (pattern the password must contain, what to call it in the error).
-        rules = [
-            (r"[A-Z]", "an uppercase letter"),
-            (r"[a-z]", "a lowercase letter"),
-            (r"[0-9]", "a number"),
-            (r"[^A-Za-z0-9]", "a symbol"),
-        ]
-        missing = [name for pattern, name in rules if not re.search(pattern, password)]
-        if missing:
-            raise ValueError(f"Password needs {', '.join(missing)}")
-        return password
+        return check_strong_password(password)
+
+
+class UpdateUserRequest(BaseModel):
+    """Request body for editing your own account. Only the fields sent are changed.
+    Changing the password also needs `current_password`."""
+
+    username: str | None = Field(default=None, min_length=3, max_length=USERNAME_LENGTH)
+    is_driver: bool | None = None
+    current_password: str | None = None
+    new_password: str | None = Field(
+        default=None, min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH
+    )
+
+    @field_validator("new_password")
+    @classmethod
+    def must_be_strong_password(cls, password: str | None) -> str | None:
+        return None if password is None else check_strong_password(password)
 
 
 class VerifyEmailBody(BaseModel):
@@ -243,10 +389,12 @@ class Chat(BaseModel):
     type: str
     participant_ids: list[str]
     participants: list[ChatParticipant]
+    origin_point: GeoJSONPoint | None = None
+    departure_time: datetime | None = None
 
 
 class SendMessageRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=MESSAGE_LENGTH)
+    content: str = Field(min_length=1, json_schema_extra={"maxLength": MESSAGE_LENGTH})
 
 
 class ChatMessage(BaseModel):
