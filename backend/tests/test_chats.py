@@ -28,7 +28,9 @@ from util.constants import MESSAGE_LENGTH
 @pytest.fixture(autouse=True)
 def chat_clock(monkeypatch):
     # make_ride uses this departure time; do not make chat tests depend on today's date.
-    monkeypatch.setattr("util.chat_utils.chat_now", lambda: datetime(2026, 11, 1, 14, 30, tzinfo=UTC))
+    monkeypatch.setattr(
+        "util.chat_utils.chat_now", lambda: datetime(2026, 11, 1, 14, 30, tzinfo=UTC)
+    )
 
 
 @pytest.mark.parametrize("kind", ["group", "personal"])
@@ -48,9 +50,12 @@ async def test_chat_expires_48_hours_after_departure(kind, monkeypatch):
     assert client.post(path, json=body, headers=auth(driver_id)).status_code == 200
     assert [item["id"] for item in client.get("/chats", headers=auth(rider_id)).json()] == [chat_id]
     assert client.get(f"/chats/{chat_id}/messages", headers=auth(rider_id)).status_code == 200
-    assert client.post(
-        f"/chats/{chat_id}/messages", json={"content": "Before expiry"}, headers=auth(rider_id)
-    ).status_code == 201
+    assert (
+        client.post(
+            f"/chats/{chat_id}/messages", json={"content": "Before expiry"}, headers=auth(rider_id)
+        ).status_code
+        == 201
+    )
 
     now = deadline
     assert client.get("/chats", headers=auth(driver_id)).json() == []
