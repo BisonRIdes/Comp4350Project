@@ -68,7 +68,7 @@ We still run all tests on every PR, as they only take a few minutes to run and v
 ### Coverage evidence
  
 - **Report:** A recent backend test run can be found [here](https://github.com/BisonRIdes/Comp4350Project/actions/runs/47732487917/job/146344847941#step:8:36), and here is a screenshot of a recent frontend coverage report: ![FrontendCoverageReport](FrontendCoverageReport.png)
-- **Overall coverage:** Overall backend coverage is 98%. We have continued to write feature PRs with tests included, so we have maintained high coverage as time has gone on. Overall coverage in the frontend is 74%, which is very good when going from 0% in Sprint 2, but could still be improved to cover more of our code and features. 
+- **Overall coverage:** Overall backend coverage is 98%. We have continued to write feature PRs with tests included, so we have maintained high coverage as time has gone on. Overall coverage in the frontend is 97%, which is a huge improvement, especially considering that we started this sprint at 0%. 
  
 ### Sprint 2 gaps: what happened
  
@@ -123,7 +123,7 @@ In a subsequent test where the delay between requests made by user threads is re
 
 ![](JMeterFiles/screenshot-limitation.png)
 
-These errors started appearing when the overall req/sec approached 6 req/sec. We can also see that there are some `Request Ride` requests that exceeded 5000ms. Considering these metrics, it's possible that the errors occured due to a limitation in computing power where we host our application. So, if we would want to support more users or improve response time, we should consider hosting our app somewhere with more resources for our app to use.
+These errors started appearing when the overall req/sec approached 6 req/sec. We can also see that there are some `Request Ride` requests that exceeded 5000ms. Considering these metrics, it's possible that the errors occured due to a limitation in computing power where we host our application. So, if we would want to support more users or improve response time, we should consider hosting our app somewhere with more resources for our app to use, or consider paying for a plan that provides more resources within Render.
 
 Additionally, we should also consider possibly optimizing creating ride requests as that request type had a noticeably larger response time on average compared to other request types. Doing so would give us better response time without having to deploy our application somewhere else.
  
@@ -201,6 +201,7 @@ Password: S3cret!P@ssword2
 6. Pay for the ride as the second user. Use Stripe's test card `4242 4242 4242 4242`, any future expiry date, any CVC and any postal code. No real money moves.
 7. Open the group chat between the two users and send a few messages.
 8. Try editing your profile.
+9. Try reviewing the other account as either user.
  
 **Notes**
  
@@ -272,13 +273,24 @@ Requiring two reviewers on any PR to dev, and three for PRs to main meant that a
  
  
 ## Known Limitations
- 
+
 **New limitations found in Sprint 3**
- 
-- TODO
- 
+
+- **Rate limiting only covers login.** Failed-login counts are kept in the backend's memory, so they reset whenever the server restarts. All other endpoints have no rate limiting.
+- **Throughput ceiling.** In load testing, errors started appearing at about 6 req/sec (roughly 360 requests per minute). Average response times also crept upward over the course of the test, so sustained load is likely to be harder on the app than a short spike.
+- **Slow ride requests.** `Request Ride` was noticeably slower than other request types, with some responses taking over 5000ms under load.
+- **Hosting resources.** The backend runs on Render's free tier, which sleeps when idle, so the first request can take up to about a minute. The tier's limited compute is the likely cause of the errors seen in load testing.
+- **Shared OSRM server.** Route previews depend on the public OSRM demo server, which is shared and has no uptime or performance guarantee. We send requests one at a time and cache results to be polite to it, but routes could slow down or fail if the server does.
+- **Payments depend on driver onboarding.** Riders cannot pay until the driver's Stripe payouts are `active`, so a driver who hasn't finished onboarding blocks payment for their riders. Stripe is also only configured with test keys, so no real money moves.
+- **Slow verification emails.** Account verification emails can take a few minutes to arrive.
+
 **Deferred improvements**
- 
-- TODO
+
+- **End-to-end or contract tests** between the frontend and backend. A change to an API request or response could break a page without failing CI.
+- **Real-browser map testing.** Tests only check what the app asks Leaflet to draw, not what actually appears on screen.
+- **Tests against real Stripe behaviour**, including the driver payout flow.
+- **Wider and persistent rate limiting.** Extend it beyond login and store the counts somewhere that survives restarts.
+- **Optimizing ride request creation** and moving to hosting with more resources, so the app can handle more than about 6 req/sec.
+- **Self-hosted or paid routing service** to replace the public OSRM demo server.
  
  
